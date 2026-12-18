@@ -11,13 +11,10 @@ from __future__ import annotations
 import json
 import os
 import queue
-import re
 import shutil
 import tempfile
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote, urlparse
 
 from . import fireworks, media, metrics, router
 from .providers import Provider, compare_provider, fireworks_provider
@@ -27,7 +24,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 class Lane:
-    def __init__(self, provider: Provider, spec: dict, base: str, root: str, race: "Race"):
+    def __init__(self, provider: Provider, spec: dict, base: str, root: str, race: "Race",
+                 sources: dict | None = None):
         self.p, self.race = provider, race
         self.dir = os.path.join(root, provider.key)
         self.tiles: dict[str, Tile] = {}
@@ -35,7 +33,8 @@ class Lane:
             tile = Tile(t, self.dir)
             if os.path.exists(tile.dir):
                 shutil.rmtree(tile.dir)
-            shutil.copytree(os.path.join(base, t["dir"]), tile.dir)
+            src = (sources or {}).get(t["id"]) or os.path.join(base, t["dir"])
+            shutil.copytree(src, tile.dir, ignore=shutil.ignore_patterns(".git"))
             tile.git("init", "-q"); tile.git("add", "-A"); tile.git("commit", "-qm", "start")
             self.tiles[tile.id] = tile
         self.inbox: queue.Queue = queue.Queue()
@@ -109,7 +108,9 @@ class Lane:
 
 
 class Race:
-    def __init__(self, config: str, workdir: str | None = None, providers: list[Provider] | None = None):
+    def __init__(self, config: str, workdir: str | None = None, providers: list[Provider] | None = None,
+                 sources: dict | None = None):
+        """sources: tile id -> folder to start each lane from (the single studio's current tiles)."""
         with open(config, encoding="utf-8") as fh:
             spec = json.load(fh)
         base = os.path.dirname(os.path.abspath(config))
@@ -121,7 +122,7 @@ class Race:
         self.n = 0
         providers = providers or [fireworks_provider(), compare_provider()]
         self.spec = spec
-        self.lanes = {p.key: Lane(p, spec, base, root, self) for p in providers}
+        self.lanes = {p.key: Lane(p, spec, base, root, self, sources) for p in providers}
 
     # -- events ---------------------------------------------------------------
     def emit(self, **ev) -> None:
@@ -209,86 +210,6 @@ class Race:
         return out
 
 
-def make_handler(race: Race):
-    ui_path = os.path.join(HERE, "race.html")
-
-    class H(BaseHTTPRequestHandler):
-        protocol_version = "HTTP/1.1"
-
-        def log_message(self, *a):
-            pass
-
-        def _send(self, code: int, body: bytes, ctype: str) -> None:
-            self.send_response(code)
-            self.send_header("Content-Type", ctype)
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(body)
-
-        def do_GET(self):
-            path = urlparse(self.path).path
-            if path == "/":
-                with open(ui_path, "rb") as fh:
-                    return self._send(200, fh.read(), "text/html; charset=utf-8")
-            if path == "/api/summary":
-                return self._send(200, json.dumps(race.summary(), ensure_ascii=False).encode(), "application/json")
-            if path == "/api/events":
-                return self._events()
-            m = re.match(r"^/tile/([a-z]+)/([a-z0-9_-]+)/(.*)$", path)
-            if m and m.group(1) in race.lanes and m.group(2) in race.lanes[m.group(1)].tiles:
-                tile = race.lanes[m.group(1)].tiles[m.group(2)]
-                rel = unquote(m.group(3)) or "index.html"
-                full = os.path.realpath(os.path.join(tile.dir, rel))
-                if full.startswith(os.path.realpath(tile.dir) + os.sep) and os.path.isfile(full):
-                    ctype = {"html": "text/html; charset=utf-8", "css": "text/css", "js": "text/javascript",
-                             "svg": "image/svg+xml", "png": "image/png"}.get(full.rsplit(".", 1)[-1], "application/octet-stream")
-                    with open(full, "rb") as fh:
-                        return self._send(200, fh.read(), ctype)
-            self._send(404, b"not found", "text/plain")
-
-        def _events(self):
-            self.send_response(200)
-            self.send_header("Content-Type", "text/event-stream")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Connection", "keep-alive")
-            self.end_headers()
-            q = race.subscribe()
-            try:
-                while True:
-                    try:
-                        ev = q.get(timeout=15)
-                        self.wfile.write(f"data: {json.dumps(ev, ensure_ascii=False)}\n\n".encode())
-                    except queue.Empty:
-                        self.wfile.write(b": ping\n\n")
-                    self.wfile.flush()
-            except (BrokenPipeError, ConnectionResetError):
-                pass
-            finally:
-                race.unsubscribe(q)
-
-        def do_POST(self):
-            path = urlparse(self.path).path
-            body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-            try:
-                if path == "/api/say":
-                    ext = "webm" if "webm" in (self.headers.get("Content-Type") or "") else "wav"
-                    fd, tmp = tempfile.mkstemp(suffix="." + ext)
-                    with os.fdopen(fd, "wb") as fh:
-                        fh.write(body)
-                    out = race.hear(tmp)
-                elif path == "/api/text":
-                    out = race.say(json.loads(body)["text"])
-                else:
-                    return self._send(404, b"{}", "application/json")
-                self._send(200, json.dumps(out, ensure_ascii=False).encode(), "application/json")
-            except Exception as e:  # noqa: BLE001
-                race.emit(type="error", message=str(e)[:300])
-                self._send(500, json.dumps({"error": str(e)[:300]}, ensure_ascii=False).encode(), "application/json")
-
-    return H
-
-
 def print_summary(s: dict) -> None:
     fw, cmp_ = s["lanes"].get("fw", {}), s["lanes"].get("cmp", {})
     print(f"\n{s['compared']} sentences compared")
@@ -300,20 +221,3 @@ def print_summary(s: dict) -> None:
         print(f"  Fireworks was {s['speedup']}× faster, {s['saved_s']} s saved in total")
     if s.get("cost_ratio"):
         print(f"  Cost: the comparison model cost {s['cost_ratio']}× as much as Fireworks")
-
-
-def serve(config: str, port: int = 8787, workdir: str | None = None) -> None:
-    race = Race(config, workdir)
-    srv = ThreadingHTTPServer(("127.0.0.1", port), make_handler(race))
-    labels = " vs ".join(l.p.label for l in race.lanes.values())
-    print(f"sayfix race: http://localhost:{port}  ({labels})")
-    try:
-        srv.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    s = race.summary()
-    os.makedirs(".sayfix", exist_ok=True)
-    with open(".sayfix/race-summary.json", "w", encoding="utf-8") as fh:
-        json.dump(s, fh, ensure_ascii=False, indent=2)
-    print_summary(s)
-    print("  Full record: .sayfix/race-summary.json")

@@ -163,17 +163,14 @@ def _ask_env(name: str, question: str, secret: bool) -> None:
 
 
 def cmd_studio(a) -> int:
+    _ask_env("FIREWORKS_API_KEY", "Fireworks API key: ", True)
     if a.race:
-        _ask_env("FIREWORKS_API_KEY", "Fireworks API key: ", True)
         _ask_env("COMPARE_MODEL", "Comparison model id (COMPARE_MODEL): ", False)
         if not (os.environ.get("COMPARE_API_KEY") or os.environ.get("ANTHROPIC_API_KEY")
                 or os.environ.get("OPENAI_API_KEY")):
             _ask_env("COMPARE_API_KEY", "Comparison model API key: ", True)
-        from .race import serve as race_serve
-        race_serve(a.config, a.port, a.workdir)
-        return 0
-    from .studio import serve
-    serve(a.config, a.port, a.workdir, a.mode)
+    from .app import serve
+    serve(a.config, a.port, a.workdir, a.mode, compare=a.race)
     return 0
 
 
@@ -202,7 +199,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--config", default="demo/studio.json"); s.add_argument("--port", type=int, default=8787)
     s.add_argument("--workdir"); s.add_argument("--mode", choices=["claude", "direct"])
     s.add_argument("--race", action="store_true",
-                   help="side by side: Fireworks Nexus vs the model in COMPARE_MODEL, same sentence, timed")
+                   help="open with Compare on: Fireworks Nexus vs the model in COMPARE_MODEL, side by side")
     s.set_defaults(fn=cmd_studio)
     a = p.parse_args(argv)
     return a.fn(a)

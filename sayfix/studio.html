@@ -36,12 +36,19 @@ form{display:flex;gap:6px}
 form input{flex:1;background:#0d1117;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 10px;font-size:14px}
 form button{background:#21262d;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:0 12px}
 .hint{font-size:12px;color:var(--muted);text-align:center}
+.switch{display:inline-flex;align-items:center;gap:8px;background:none;border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:6px 12px 6px 8px;font-size:13px;cursor:pointer;min-height:36px}
+.switch::before{content:"";width:28px;height:16px;border-radius:999px;background:#30363d;box-shadow:inset 0 0 0 2px #30363d;transition:all .2s;background-image:radial-gradient(circle at 8px 8px,#c9d1d9 5px,transparent 6px)}
+.switch[aria-checked=true]{color:var(--text);border-color:var(--ok)}
+.switch[aria-checked=true]::before{background-color:var(--ok);box-shadow:inset 0 0 0 2px var(--ok);background-image:radial-gradient(circle at 20px 8px,#fff 5px,transparent 6px)}
+.switch:focus-visible{outline:2px solid #58a6ff;outline-offset:2px}
+aside .head{display:flex;align-items:center;justify-content:space-between;padding:10px 12px 10px 16px;border-bottom:1px solid var(--line)}
+aside .head h1{padding:0;border:0}
 </style>
 </head>
 <body>
 <main class="grid" id="grid"></main>
 <aside>
-  <h1>sayfix studio<small id="mode"></small></h1>
+  <div class="head"><h1>sayfix<small id="mode"></small></h1><button class="switch" id="cmp" role="switch" aria-checked="false" title="Race Fireworks against another model, side by side">Compare</button></div>
   <div class="log" id="log"></div>
   <div class="controls">
     <button id="talk">Hold to talk</button>
@@ -94,6 +101,14 @@ es.onmessage = e => {
     add('msg sys'+(ev.ok?'':' err'), `<span class="who">${esc(names[ev.tile])} · ${ev.seconds} s</span>${esc(ev.message)}`);
   }
   if(ev.type==='error') add('msg sys err', esc(ev.message));
+};
+
+document.getElementById('cmp').onclick = async () => {
+  const b=document.getElementById('cmp'); b.setAttribute('aria-checked','true');
+  const r = await (await fetch('/api/compare',{method:'POST'})).json();
+  if(r.ok){ location.href='/race'; return; }
+  b.setAttribute('aria-checked','false');
+  add('msg sys', `<span class="who">Compare</span>${esc(r.help||r.reason||'Compare is not set up')}`);
 };
 
 document.getElementById('f').onsubmit = async e => {

@@ -35,26 +35,28 @@ Voice-to-code and "AI fixes it in a PR" already exist. They are slow, so you han
 ## Run it
 
 ```sh
-pip install -e .
-export FIREWORKS_API_KEY=...          # your own key
-python -m sayfix studio               # open http://localhost:8787
+git clone https://github.com/poter135/sayfix && cd sayfix
+python3 -m sayfix studio              # asks for your Fireworks key once, then open http://localhost:8787
 ```
 
-Hold the button (or the space bar), speak, let go. You can also type.
+Hold the button (or the space bar), speak, let go. You can also type. Nothing to install beyond Python 3.10+;
+voice needs ffmpeg.
+
+What you type in the terminal is saved to `.env` in this folder (readable only by you, listed in `.gitignore`,
+never committed), so the next run doesn't ask again. Real environment variables win over `.env`; delete the
+file to be asked again.
 
 Edit engines:
 
-- `--mode claude` (default): Claude Code headless, pointed at Nexus Auto
+- `--mode direct` (default): one Nexus Auto call returns the whole new file. Fastest, fine for tiny tiles.
+- `--mode claude`: Claude Code headless, pointed at Nexus Auto
   (`ANTHROPIC_BASE_URL=https://api.fireworks.ai/inference`, model `auto`). Needs the `claude` CLI.
-- `--mode direct`: one Nexus Auto call returns the whole new file. Fastest, fine for tiny tiles.
 
-## Race mode: Fireworks vs another model, side by side
+## Compare: Fireworks vs another model, side by side
 
-```sh
-python3 -m sayfix studio --race       # asks for any key or model id that isn't set yet
-```
-
-What you type is saved to `.env` in this folder (readable only by you, listed in `.gitignore`, never committed), so the next run doesn't ask again. Real environment variables win over `.env`; delete the file to be asked again.
+Flip the **Compare** switch in the corner. It needs a second model: put `COMPARE_MODEL` and `COMPARE_API_KEY` in
+`.env` (the screen tells you if they're missing), or start with `python3 -m sayfix studio --race`, which asks for
+them and opens with Compare on. Flip the switch again to go back.
 
 The screen splits in two: Fireworks Nexus on the left, the comparison model on the right, each with its own
 copy of the four tiles. Say one sentence and both sides start at the same instant, route it with their own
@@ -72,7 +74,7 @@ per sentence. Stopping the server (Ctrl-C) prints the same summary and saves `.s
 | `COMPARE_BASE_URL`, `COMPARE_LABEL` | optional: other endpoint, name shown on screen |
 | `FIREWORKS_PRICE_IN/OUT`, `COMPARE_PRICE_IN/OUT` | optional: US$ per million tokens, to show cost |
 
-Race mode always uses the direct edit engine on both sides, so the only difference is the model.
+Compare always uses the direct edit engine on both sides, so the only difference is the model.
 
 The four demo projects are in `demo/projects/`; `demo/studio.json` lists them with their positions. Point `--config` at your own list to use other projects.
 

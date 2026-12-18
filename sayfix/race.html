@@ -12,7 +12,13 @@ body{margin:0;height:100vh;display:grid;grid-template-rows:auto 1fr auto;backgro
 .top h1{font-size:16px;margin:0}.top h1 small{color:var(--muted);font-weight:400;margin-left:8px}
 #said{font-size:15px;color:var(--muted);text-align:center;max-width:52vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #said b{color:var(--text);font-weight:600}
-.top .right{justify-self:end;display:flex;gap:8px}
+.top .right{justify-self:end;display:flex;gap:8px;align-items:center}
+.switch{display:inline-flex;align-items:center;gap:8px;background:none;border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:6px 12px 6px 8px;font-size:13px;cursor:pointer;min-height:36px}
+.switch::before{content:"";width:28px;height:16px;border-radius:999px;background:#30363d;box-shadow:inset 0 0 0 2px #30363d;transition:all .2s;background-image:radial-gradient(circle at 8px 8px,#c9d1d9 5px,transparent 6px)}
+.switch[aria-checked=true]{color:var(--text);border-color:var(--ok)}
+.switch[aria-checked=true]::before{background-color:var(--ok);box-shadow:inset 0 0 0 2px var(--ok);background-image:radial-gradient(circle at 20px 8px,#fff 5px,transparent 6px)}
+.switch:focus-visible{outline:2px solid #58a6ff;outline-offset:2px}
+
 .top button{background:#21262d;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 14px;font-size:14px;cursor:pointer}
 .arena{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:14px;min-height:0;position:relative}
 .lane{display:flex;flex-direction:column;min-height:0;border:2px solid var(--line);border-radius:16px;background:var(--panel);overflow:hidden;transition:border-color .2s}
@@ -66,7 +72,7 @@ dialog th{color:var(--muted);font-weight:500}
 <div class="top">
   <h1>sayfix race<small>one sentence, two models, same moment</small></h1>
   <div id="said">Hold to talk, or type. Try: make everything dark</div>
-  <div class="right"><button id="sum">Summary</button></div>
+  <div class="right"><button id="sum">Summary</button><button class="switch" id="cmp" role="switch" aria-checked="true" title="Back to the single Fireworks studio">Compare</button></div>
 </div>
 <main class="arena" id="arena"><div id="verdict"><div class="big" id="vbig"></div><div class="small" id="vsmall"></div></div></main>
 <div class="bottom">
@@ -89,7 +95,7 @@ function build(ev){
     labels[l.key]=l.label;
     const el=document.createElement('section'); el.className='lane'; el.dataset.k=l.key;
     el.innerHTML=`<header><span class="name">${esc(l.label)}</span><span class="clock"><span class="v">0.00</span><small>s</small></span></header>
-      <div class="sub"></div><div class="grid">${tilesSpec.map(t=>`<div class="tile" data-t="${esc(t.id)}"><span class="tag">${esc(t.position)}</span><iframe title="${esc(t.title)}" src="/tile/${esc(l.key)}/${esc(t.id)}/index.html"></iframe></div>`).join('')}</div>`;
+      <div class="sub"></div><div class="grid">${tilesSpec.map(t=>`<div class="tile" data-t="${esc(t.id)}"><span class="tag">${esc(t.position)}</span><iframe title="${esc(t.title)}" src="/lane/${esc(l.key)}/${esc(t.id)}/index.html"></iframe></div>`).join('')}</div>`;
     arena.insertBefore(el, document.getElementById('verdict'));
     lanes[l.key]={el, clock:el.querySelector('.clock'), v:el.querySelector('.clock .v'), sub:el.querySelector('.sub'), t0:null, raf:null};
   }
@@ -129,8 +135,9 @@ function showSummary(){
   document.getElementById('dlg').showModal();
 }
 document.getElementById('sum').onclick=showSummary;
+document.getElementById('cmp').onclick=()=>{ location.href='/studio'; };
 
-const es=new EventSource('/api/events');
+const es=new EventSource('/api/race/events');
 es.onmessage=e=>{
   const ev=JSON.parse(e.data), L=lanes[ev.lane];
   if(ev.type==='board') build(ev);
@@ -138,7 +145,7 @@ es.onmessage=e=>{
   if(ev.type==='lane_start'){ startClock(ev.lane); L.sub.textContent=ev.waited_ms>300?`waited ${fmt(ev.waited_ms)}s for the previous sentence`:'routing…'; }
   if(ev.type==='route'){ L.sub.textContent=`routed in ${ev.ms} ms → ${(ev.tiles||[]).length?ev.tiles.map(id=>tilesSpec.find(t=>t.id===id)?.position||id).join(', '):'no matching tile'}`;
     for(const id of ev.tiles||[]) tile(ev.lane,id)?.classList.add('working'); }
-  if(ev.type==='done'){ const el=tile(ev.lane,ev.tile); if(el){ el.classList.remove('working'); if(ev.reload) el.querySelector('iframe').src=`/tile/${ev.lane}/${ev.tile}/index.html?${Date.now()}`;
+  if(ev.type==='done'){ const el=tile(ev.lane,ev.tile); if(el){ el.classList.remove('working'); if(ev.reload) el.querySelector('iframe').src=`/lane/${ev.lane}/${ev.tile}/index.html?${Date.now()}`;
     el.classList.toggle('bad',!ev.ok); if(ev.ok){el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');} } }
   if(ev.type==='lane_done'){ stopClock(ev.lane, ev.ms); L.sub.innerHTML = ev.ok? `routing ${ev.route_ms} ms · editing ${fmt(ev.edit_ms)} s · ${ev.tokens_in+ev.tokens_out} tokens${ev.cost!=null?` · $${ev.cost.toFixed(4)}`:''}` : `<span class="err">${esc(ev.error||'a tile was not changed')}</span>`;
     L.el.querySelectorAll('.tile.working').forEach(t=>t.classList.remove('working')); }
@@ -147,7 +154,7 @@ es.onmessage=e=>{
 };
 
 document.getElementById('f').onsubmit=async e=>{e.preventDefault(); const t=document.getElementById('t'), text=t.value.trim(); if(!text) return; t.value='';
-  await fetch('/api/text',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});};
+  await fetch('/api/race/text',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});};
 
 let rec=null, chunks=[]; const btn=document.getElementById('talk');
 async function start(){ if(rec) return;
@@ -156,7 +163,7 @@ async function start(){ if(rec) return;
   chunks=[]; rec.ondataavailable=e=>chunks.push(e.data);
   rec.onstop=async()=>{ stream.getTracks().forEach(t=>t.stop()); const blob=new Blob(chunks,{type:rec.mimeType||'audio/webm'}); rec=null;
     btn.classList.remove('rec'); btn.textContent='Hold to talk';
-    if(blob.size>2000) await fetch('/api/say',{method:'POST',headers:{'Content-Type':blob.type},body:blob}); };
+    if(blob.size>2000) await fetch('/api/race/say',{method:'POST',headers:{'Content-Type':blob.type},body:blob}); };
   rec.start(); btn.classList.add('rec'); btn.textContent='Release to send'; }
 function stop(){ if(rec&&rec.state==='recording') rec.stop(); }
 btn.addEventListener('pointerdown',start); btn.addEventListener('pointerup',stop); btn.addEventListener('pointerleave',stop);
