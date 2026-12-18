@@ -1,0 +1,26 @@
+# Copy into your app repo's .github/workflows/.
+# Needs one repository secret you set yourself: FIREWORKS_API_KEY.
+name: sayfix triage (voice -> issue)
+on:
+  issues:
+    types: [opened, edited]
+permissions:
+  issues: write
+  contents: read
+concurrency:
+  group: sayfix-triage-${{ github.event.issue.number }}
+jobs:
+  triage:
+    if: contains(github.event.issue.body, 'user-attachments') || contains(github.event.issue.body, '/assets/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: sudo apt-get install -y -qq ffmpeg >/dev/null
+      - run: pip install -q "git+https://github.com/${{ vars.SAYFIX_REPO || 'OWNER/sayfix' }}"
+      - name: Transcribe and structure
+        env:
+          FIREWORKS_API_KEY: ${{ secrets.FIREWORKS_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python -m sayfix triage --issue ${{ github.event.issue.number }}

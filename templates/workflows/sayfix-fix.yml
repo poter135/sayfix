@@ -1,0 +1,73 @@
+# Copy into your app repo's .github/workflows/.
+# Add the label "agent-fix" to a triaged issue: a coding agent (Claude Code) running on
+# Fireworks Nexus Auto proposes a fix and opens a pull request. A human still reviews and merges.
+name: sayfix fix (issue -> PR)
+on:
+  issues:
+    types: [labeled]
+permissions:
+  issues: write
+  contents: write
+  pull-requests: write
+concurrency:
+  group: sayfix-fix-${{ github.event.issue.number }}
+jobs:
+  fix:
+    if: github.event.label.name == 'agent-fix'
+    runs-on: ${{ vars.SAYFIX_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    env:
+      ISSUE: ${{ github.event.issue.number }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      SAYFIX_TEST_CMD: ${{ vars.SAYFIX_TEST_CMD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: npm install -g @anthropic-ai/claude-code >/dev/null
+      - run: pip install -q "git+https://github.com/${{ vars.SAYFIX_REPO || 'OWNER/sayfix' }}"
+      - run: python -m sayfix fix-prompt --issue "$ISSUE" > "$RUNNER_TEMP/prompt.md"
+      - name: Coding agent on Fireworks Nexus Auto
+        env:
+          ANTHROPIC_BASE_URL: https://api.fireworks.ai/inference
+          ANTHROPIC_AUTH_TOKEN: ${{ secrets.FIREWORKS_API_KEY }}
+          ANTHROPIC_MODEL: ${{ vars.SAYFIX_AGENT_MODEL || 'auto' }}
+          DISABLE_TELEMETRY: "1"
+        run: |
+          claude -p "$(cat "$RUNNER_TEMP/prompt.md")" \
+            --model "$ANTHROPIC_MODEL" \
+            --output-format json \
+            --max-turns 40 \
+            --permission-mode acceptEdits \
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash" \
+            --disallowedTools "Bash(git push:*),Bash(curl:*),Bash(wget:*)" \
+            < /dev/null > "$RUNNER_TEMP/agent.json" || true
+      - name: Run tests
+        id: tests
+        run: |
+          if [ -z "$SAYFIX_TEST_CMD" ]; then echo "passed=unknown" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if bash -c "$SAYFIX_TEST_CMD"; then echo "passed=yes" >> "$GITHUB_OUTPUT"; else echo "passed=no" >> "$GITHUB_OUTPUT"; fi
+      - name: Open pull request
+        run: |
+          git restore --staged . 2>/dev/null || true
+          git checkout -- .github 2>/dev/null || true
+          if git diff --quiet && [ -z "$(git ls-files --others --exclude-standard | grep -v '^.sayfix/')" ]; then
+            python -m sayfix agent-report "$RUNNER_TEMP/agent.json" --issue "$ISSUE" --tests-passed none --markdown > "$RUNNER_TEMP/note.md"
+            gh issue comment "$ISSUE" --body-file "$RUNNER_TEMP/note.md"
+            exit 0
+          fi
+          BR="sayfix/issue-$ISSUE-$GITHUB_RUN_ID"
+          git config user.name "sayfix[bot]"; git config user.email "sayfix@users.noreply.github.com"
+          git checkout -b "$BR"
+          git add -A ':!.sayfix'
+          git commit -qm "Fix #$ISSUE (sayfix agent on Fireworks Nexus)"
+          git push -q origin "$BR"
+          python -m sayfix agent-report "$RUNNER_TEMP/agent.json" --issue "$ISSUE" --tests-passed "${{ steps.tests.outputs.passed }}" --markdown > "$RUNNER_TEMP/pr.md"
+          printf '\n\nFixes #%s\n' "$ISSUE" >> "$RUNNER_TEMP/pr.md"
+          gh pr create --draft --head "$BR" --title "Fix #$ISSUE: $(gh issue view "$ISSUE" --json title -q .title)" --body-file "$RUNNER_TEMP/pr.md"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: sayfix-run-${{ github.event.issue.number }}, path: "${{ runner.temp }}/agent.json" }
