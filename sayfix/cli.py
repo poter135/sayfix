@@ -149,6 +149,12 @@ def cmd_hub(a) -> int:
     return 0
 
 
+def cmd_studio(a) -> int:
+    from .studio import serve
+    serve(a.config, a.port, a.workdir, a.mode)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="sayfix")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -168,5 +174,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--repo-dir", default="."); s.add_argument("--test-cmd"); s.add_argument("--pr-repo")
     s.add_argument("--text", action="store_true", help="type sentences instead of speaking")
     s.set_defaults(fn=cmd_hub)
+    s = sub.add_parser("studio", help="voice-controlled grid of live mini projects")
+    s.add_argument("--config", default="demo/studio.json"); s.add_argument("--port", type=int, default=8787)
+    s.add_argument("--workdir"); s.add_argument("--mode", choices=["claude", "direct"])
+    s.set_defaults(fn=cmd_studio)
     a = p.parse_args(argv)
     return a.fn(a)

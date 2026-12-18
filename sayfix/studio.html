@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sayfix studio</title>
+<style>
+:root{--bg:#0e1116;--panel:#161b22;--line:#2a313c;--text:#e6edf3;--muted:#8b949e;--accent:#f97316;--ok:#3fb950;--bad:#f85149}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:grid;grid-template-columns:1fr 400px;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"PingFang TC","Noto Sans TC",sans-serif}
+.grid{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:12px;padding:12px;min-height:0}
+.tile{position:relative;border:2px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;display:flex;flex-direction:column;min-height:0;transition:border-color .2s}
+.tile header{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:var(--panel);font-size:13px;color:var(--muted)}
+.tile header b{color:var(--text);font-weight:600}
+.tile iframe{flex:1;border:0;width:100%;background:#fff}
+.tile.working{border-color:var(--accent)}
+.tile.working .state{color:var(--accent)}
+.tile.flash{animation:flash .9s ease-out}
+@keyframes flash{0%{box-shadow:0 0 0 0 rgba(63,185,80,.9);border-color:var(--ok)}100%{box-shadow:0 0 0 18px rgba(63,185,80,0)}}
+.tile.target{border-color:#58a6ff}
+aside{border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0;background:var(--panel)}
+aside h1{font-size:15px;margin:0;padding:14px 16px;border-bottom:1px solid var(--line)}
+aside h1 small{color:var(--muted);font-weight:400;margin-left:6px}
+.log{flex:1;overflow:auto;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.msg{max-width:92%;padding:8px 11px;border-radius:12px;font-size:14px;line-height:1.45}
+.me{align-self:flex-end;background:#1f6feb;color:#fff;border-bottom-right-radius:4px}
+.sys{align-self:flex-start;background:#21262d;border-bottom-left-radius:4px}
+.sys .who{font-size:12px;color:var(--muted);display:block;margin-bottom:2px}
+.timing{align-self:center;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.timing b{color:var(--accent);font-weight:600}
+.err{color:var(--bad)}
+.controls{border-top:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:8px}
+#talk{height:64px;border-radius:14px;border:0;background:var(--accent);color:#fff;font-size:17px;font-weight:600;cursor:pointer;user-select:none}
+#talk.rec{background:var(--bad)}
+form{display:flex;gap:6px}
+form input{flex:1;background:#0d1117;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 10px;font-size:14px}
+form button{background:#21262d;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:0 12px}
+.hint{font-size:12px;color:var(--muted);text-align:center}
+</style>
+</head>
+<body>
+<main class="grid" id="grid"></main>
+<aside>
+  <h1>sayfix studio<small id="mode"></small></h1>
+  <div class="log" id="log"></div>
+  <div class="controls">
+    <button id="talk">按住說話</button>
+    <div class="hint">也可以按住空白鍵說話</div>
+    <form id="f"><input id="t" placeholder="或打字，例如：左上的圖表換成紫色" autocomplete="off"><button>送出</button></form>
+  </div>
+</aside>
+<script>
+const grid = document.getElementById('grid'), log = document.getElementById('log');
+const tiles = {}, names = {};
+let pending = null; // timing for the current utterance
+
+function add(cls, html){ const d=document.createElement('div'); d.className=cls; d.innerHTML=html; log.appendChild(d); log.scrollTop=log.scrollHeight; return d; }
+const esc = s => (s||'').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+function board(list){
+  grid.innerHTML='';
+  for(const t of list){
+    names[t.id] = t.position + '・' + t.title;
+    const el=document.createElement('section'); el.className='tile'; el.id='tile-'+t.id;
+    el.innerHTML=`<header><b>${esc(t.position)}・${esc(t.title)}</b><span class="state">待命</span></header><iframe src="/tile/${t.id}/index.html"></iframe>`;
+    grid.appendChild(el); tiles[t.id]=el;
+  }
+}
+function setState(id, s){ const el=tiles[id]; if(!el) return; el.classList.toggle('working', s==='working'); el.querySelector('.state').textContent = s==='working'?'修改中…':'待命'; }
+function flash(id){ const el=tiles[id]; el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+function reload(id){ const f=tiles[id].querySelector('iframe'); f.src='/tile/'+id+'/index.html?'+Date.now(); }
+
+const es = new EventSource('/api/events');
+es.onmessage = e => {
+  const ev = JSON.parse(e.data);
+  if(ev.type==='board'){ board(ev.tiles); document.getElementById('mode').textContent = ev.mode==='direct'?'Nexus Auto 直接改':'Claude Code on Nexus Auto'; }
+  if(ev.type==='heard'){ add('msg me', esc(ev.text)); pending = {heard: ev.ms, t0: performance.now()}; }
+  if(ev.type==='route'){
+    const where = ev.tile && names[ev.tile] ? names[ev.tile] : '全部';
+    const parts = [];
+    if(pending && pending.heard!=null) parts.push(`聽寫 <b>${ev.ms!=null?pending.heard:''}</b> ms`);
+    parts.push(`分派到「${esc(where)}」<b>${ev.ms}</b> ms`);
+    add('timing', parts.join(' · ') + (ev.model?` · ${esc(ev.model)}`:''));
+    if(ev.tile && tiles[ev.tile]){ tiles[ev.tile].classList.add('target'); setTimeout(()=>tiles[ev.tile].classList.remove('target'),600); }
+    if(ev.action==='status') add('msg sys', Object.values(names).map(n=>esc(n)).join('<br>'));
+  }
+  if(ev.type==='working') setState(ev.tile,'working');
+  if(ev.type==='queued') add('timing', `「${esc(names[ev.tile])}」還在改，這句排在後面`);
+  if(ev.type==='done'){
+    setState(ev.tile,'idle');
+    if(ev.reload) reload(ev.tile);
+    if(ev.ok) flash(ev.tile);
+    add('msg sys'+(ev.ok?'':' err'), `<span class="who">${esc(names[ev.tile])} · ${ev.seconds} 秒</span>${esc(ev.message)}`);
+  }
+  if(ev.type==='error') add('msg sys err', esc(ev.message));
+};
+
+document.getElementById('f').onsubmit = async e => {
+  e.preventDefault(); const t=document.getElementById('t'); const text=t.value.trim(); if(!text) return; t.value='';
+  await fetch('/api/text',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});
+};
+
+// push to talk
+let rec=null, chunks=[];
+const btn=document.getElementById('talk');
+async function start(){
+  if(rec) return;
+  const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+  rec = new MediaRecorder(stream, {mimeType: MediaRecorder.isTypeSupported('audio/webm')?'audio/webm':''});
+  chunks=[]; rec.ondataavailable=e=>chunks.push(e.data);
+  rec.onstop=async()=>{ stream.getTracks().forEach(t=>t.stop()); const blob=new Blob(chunks,{type:rec.mimeType||'audio/webm'}); rec=null;
+    btn.classList.remove('rec'); btn.textContent='按住說話';
+    if(blob.size>2000) await fetch('/api/say',{method:'POST',headers:{'Content-Type':blob.type},body:blob}); };
+  rec.start(); btn.classList.add('rec'); btn.textContent='說完放開';
+}
+function stop(){ if(rec && rec.state==='recording') rec.stop(); }
+btn.addEventListener('pointerdown', start); btn.addEventListener('pointerup', stop); btn.addEventListener('pointerleave', stop);
+document.addEventListener('keydown', e=>{ if(e.code==='Space' && document.activeElement.tagName!=='INPUT' && !e.repeat){ e.preventDefault(); start(); }});
+document.addEventListener('keyup', e=>{ if(e.code==='Space' && document.activeElement.tagName!=='INPUT'){ e.preventDefault(); stop(); }});
+</script>
+</body>
+</html>

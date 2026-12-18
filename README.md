@@ -1,55 +1,56 @@
 # sayfix
 
-**Say the bug, get the PR.** Speak a bug report in Chinese; sayfix turns it into a structured GitHub issue, and a coding agent running on Fireworks Nexus Auto opens a draft PR that fixes it.
+**Talk to four projects at once.** Hold a key and say what you want changed: "左上那個圖表換成紫色", "名片的按鈕改成圓的", "剛剛那個退回去". sayfix hears you, decides in a fraction of a second which project you mean, and that project's coding agent makes the change. The preview reloads and flashes when it lands. You never switch windows.
 
-Built for the Fireworks Ultra-fast Buildathon (Startup track, Nexus Auto, open-weight models only).
+Built for the Fireworks Ultra-fast Buildathon (Startup track, Fireworks Nexus Auto, open-weight models only).
+
+## Why speed matters here
+
+Voice-to-code and "AI fixes it in a PR" already exist. They are slow, so you hand off a task and go do something else. When every step takes a moment instead, the loop changes: you can keep three or four agents busy at the same time, just by talking, the way you'd direct people sitting next to you. sayfix shows every step's time on screen.
 
 ## How it works
 
 ```
-You record a voice/video note   ─►  attach it to a new GitHub issue
-            │
-            ▼
-sayfix-triage (GitHub Action)
-  1. ffmpeg pulls the audio out of the attachment
-  2. Fireworks Whisper transcribes the Chinese speech
-  3. Nexus Auto turns the transcript into a structured issue:
-     title, steps to reproduce, expected vs actual, severity,
-     files that are probably involved (only real paths from the repo)
-  4. The issue body is rewritten; the original transcript stays in a fold
-            │
-            ▼
-You add the label  agent-fix
-            │
-            ▼
-sayfix-fix (GitHub Action)
-  5. Claude Code runs headless, pointed at Nexus Auto
-     (ANTHROPIC_BASE_URL = https://api.fireworks.ai/inference, model "auto")
-  6. It makes the smallest fix, adds a test, runs the repo's tests
-  7. A draft PR "Fixes #N" is opened; a human reviews and merges
+ hold space, speak ──► Fireworks Whisper (speech → text)            聽寫  ~ms
+                         │
+                         ▼
+                  Nexus Auto router: one short JSON call             分派  ~ms
+                  "which tile does this sentence mean?"
+                         │
+          ┌──────────────┼──────────────┬──────────────┐
+          ▼              ▼              ▼              ▼
+      左上 chart     右上 profile    左下 weather    右下 todo
+      coding agent   coding agent    coding agent    coding agent
+      (Claude Code headless on Nexus Auto, one resumable session per tile)
+          │
+          ▼
+   files change → git commit (so "退回去" can undo) → preview reloads and flashes
 ```
 
-Every model call is logged (stage, model that actually served it, tokens, seconds) to `.sayfix/metrics.jsonl`, so cost and speed can be compared with frontier models.
+- Each tile is a tiny self-contained web page in its own folder and its own git history.
+- Tiles work in parallel. A sentence for a busy tile waits its turn; the others keep going.
+- "退回去" reverts that tile's last change.
+- Every call is logged (stage, the model Nexus Auto actually served, tokens, milliseconds) to `.sayfix/metrics.jsonl`.
 
-## Set up on a repo
-
-1. Copy `templates/workflows/*.yml` into the target repo's `.github/workflows/`.
-2. In the target repo: **Settings → Secrets and variables → Actions**
-   - secret `FIREWORKS_API_KEY` (your Fireworks key; never commit it)
-   - variable `SAYFIX_REPO` = `<owner>/sayfix` (where this package is installed from)
-   - variable `SAYFIX_TEST_CMD` = the repo's test command, e.g. `pytest -q`
-3. Allow Actions to create pull requests (Settings → Actions → General).
-
-## Run locally
+## Run it
 
 ```sh
 pip install -e .
-export FIREWORKS_API_KEY=...            # your own key
-python -m sayfix report bug.m4a --repo-dir path/to/repo        # print the structured issue
-python -m sayfix report bug.m4a --create-issue owner/repo      # also file it
+export FIREWORKS_API_KEY=...          # your own key
+python -m sayfix studio               # open http://localhost:8787
 ```
 
-Tests (offline, fake Fireworks server; needs ffmpeg):
+Hold the button (or the space bar), speak, let go. You can also type.
+
+Edit engines:
+
+- `--mode claude` (default): Claude Code headless, pointed at Nexus Auto
+  (`ANTHROPIC_BASE_URL=https://api.fireworks.ai/inference`, model `auto`). Needs the `claude` CLI.
+- `--mode direct`: one Nexus Auto call returns the whole new file. Fastest, fine for tiny tiles.
+
+The four demo projects are in `demo/projects/`; `demo/studio.json` lists them with their positions. Point `--config` at your own list to use other projects.
+
+Tests (offline, a fake Fireworks server stands in; needs ffmpeg):
 
 ```sh
 python -m unittest discover -s tests
@@ -59,11 +60,12 @@ python -m unittest discover -s tests
 
 | File | What it does |
 | --- | --- |
+| `sayfix/studio.py` | The studio server: tiles, edit engines, undo, live event stream |
+| `sayfix/studio.html` | The screen: 2×2 live previews, chat, push-to-talk, timings |
+| `sayfix/router.py` | One fast Nexus Auto call that picks the tile (or session) a sentence is for |
 | `sayfix/fireworks.py` | Standard-library client for Nexus Auto chat and Fireworks Whisper |
-| `sayfix/media.py` | Finds attachment URLs in an issue, downloads, converts to 16 kHz mono audio |
-| `sayfix/structure.py` | Prompt + JSON parsing for the structured issue; drops file paths that don't exist |
-| `sayfix/cli.py` | `transcribe`, `report`, `triage`, `fix-prompt`, `agent-report` |
+| `sayfix/sessions.py`, `sayfix/hub.py` | The same idea in a terminal, for bug-fix sessions on one repo (`sayfix hub`) |
+| `sayfix/structure.py`, `templates/workflows/` | Voice bug report → structured GitHub issue → fix PR, as GitHub Actions |
 | `sayfix/metrics.py` | JSONL log of every stage |
-| `templates/workflows/` | The two GitHub Actions |
 
 No third-party Python dependencies.

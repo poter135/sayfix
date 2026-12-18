@@ -1,0 +1,8 @@
+{
+  "tiles": [
+    {"id": "chart", "position": "左上", "title": "每月銷售長條圖", "dir": "projects/chart"},
+    {"id": "profile", "position": "右上", "title": "個人名片卡", "dir": "projects/profile"},
+    {"id": "weather", "position": "左下", "title": "台北天氣小卡", "dir": "projects/weather"},
+    {"id": "todo", "position": "右下", "title": "今天的待辦清單", "dir": "projects/todo"}
+  ]
+}

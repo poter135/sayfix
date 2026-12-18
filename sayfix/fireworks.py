@@ -12,10 +12,12 @@ import urllib.request
 import uuid
 from dataclasses import dataclass, field
 
-CHAT_BASE = os.environ.get("FIREWORKS_BASE_URL", "https://api.fireworks.ai/inference/v1")
-AUDIO_BASE = os.environ.get(
-    "FIREWORKS_AUDIO_URL", "https://audio-turbo.us-virginia-1.direct.fireworks.ai/v1"
-)
+def _chat_base() -> str:
+    return os.environ.get("FIREWORKS_BASE_URL", "https://api.fireworks.ai/inference/v1")
+
+
+def _audio_base() -> str:
+    return os.environ.get("FIREWORKS_AUDIO_URL", "https://audio-turbo.us-virginia-1.direct.fireworks.ai/v1")
 DEFAULT_MODEL = os.environ.get("SAYFIX_MODEL", "auto")  # Nexus Auto
 
 
@@ -30,7 +32,7 @@ def _key() -> str:
     return key
 
 
-def _post(url: str, body: bytes, content_type: str, timeout: int = 300) -> dict:
+def _post(url: str, body: bytes, content_type: str, timeout: int = 120) -> dict:
     req = urllib.request.Request(
         url,
         data=body,
@@ -71,7 +73,7 @@ def chat(messages: list[dict], *, model: str = DEFAULT_MODEL, json_mode: bool = 
     if json_mode:
         payload["response_format"] = {"type": "json_object"}
     t0 = time.monotonic()
-    data = _post(f"{CHAT_BASE}/chat/completions", json.dumps(payload).encode(), "application/json")
+    data = _post(f"{_chat_base()}/chat/completions", json.dumps(payload).encode(), "application/json")
     dt = time.monotonic() - t0
     try:
         text = data["choices"][0]["message"]["content"] or ""
@@ -128,7 +130,7 @@ def transcribe(path: str, *, language: str = "zh", model: str | None = None,
         fields["prompt"] = prompt
     body, ctype = _multipart(fields, "file", path)
     t0 = time.monotonic()
-    data = _post(f"{AUDIO_BASE}/audio/transcriptions", body, ctype, timeout=600)
+    data = _post(f"{_audio_base()}/audio/transcriptions", body, ctype, timeout=600)
     return Transcript(
         text=(data.get("text") or "").strip(),
         language=data.get("language", language),

@@ -33,6 +33,22 @@ Return one JSON object: {"action": ..., "target": <session id, "all", or null fo
 
 ACTIONS = {"followup", "ship", "drop", "status", "new"}
 
+STUDIO_SYSTEM = """You route a developer's spoken sentence to one of the small web projects shown on their screen.
+The screen is a grid of live previews. Each project has an id, a position (左上 top-left, 右上 top-right,
+左下 bottom-left, 右下 bottom-right) and a description. The developer talks casually in Mandarin and refers
+to a project by position, by what it shows, or by what they want changed. Pick the one they mean.
+
+Actions:
+- "followup": a change to make in that project (also the default when they just describe a change).
+- "undo": they want the last change in that project reverted ("退回去", "剛剛那個不要").
+- "status": they ask how things are going. Use target "all" if no project is meant.
+
+Return one JSON object: {"action": ..., "target": <project id or "all">,
+"instruction": <the change, rewritten clearly in Traditional Chinese, keep any colors, numbers and words they said>,
+"title": "", "confidence": <0..1>}"""
+
+STUDIO_ACTIONS = {"followup", "undo", "status"}
+
 
 @dataclass
 class Route:
@@ -51,7 +67,8 @@ def _board(sessions: list[dict]) -> str:
         return "(no running sessions)"
     lines = []
     for s in sessions:
-        lines.append(f"- id {s['id']} | {s.get('title','')} | state: {s.get('state','')} | "
+        pos = f" | position: {s['position']}" if s.get("position") else ""
+        lines.append(f"- id {s['id']}{pos} | {s.get('title','')} | state: {s.get('state','')} | "
                      f"latest: {(s.get('latest') or '')[:160]}")
     return "\n".join(lines)
 
@@ -61,11 +78,12 @@ def _parse(text: str) -> dict:
     return json.loads(m.group(0) if m else text)
 
 
-def route(utterance: str, sessions: list[dict]) -> Route:
+def route(utterance: str, sessions: list[dict], *, studio: bool = False) -> Route:
     ids = {s["id"] for s in sessions}
+    system, actions = (STUDIO_SYSTEM, STUDIO_ACTIONS) if studio else (SYSTEM, ACTIONS)
     t0 = time.monotonic()
     res = fireworks.chat(
-        [{"role": "system", "content": SYSTEM},
+        [{"role": "system", "content": system},
          {"role": "user", "content": f"Running sessions:\n{_board(sessions)}\n\nDeveloper said:\n{utterance}"}],
         model=ROUTER_MODEL, json_mode=True, temperature=0, max_tokens=300,
     )
@@ -74,9 +92,16 @@ def route(utterance: str, sessions: list[dict]) -> Route:
         d = _parse(res.text)
     except (ValueError, json.JSONDecodeError):
         d = {}
-    action = d.get("action") if d.get("action") in ACTIONS else "new"
     target = d.get("target")
     target = str(target) if target is not None else None
+    if studio:
+        action = d.get("action") if d.get("action") in actions else "followup"
+        if action != "status" and target not in ids:
+            action, target = "status", "all"  # couldn't tell which tile: show the board instead of guessing
+        return Route(action=action, target=target, instruction=(d.get("instruction") or utterance).strip(),
+                     title="", confidence=float(d.get("confidence") or 0), latency_ms=ms,
+                     served_model=res.served_model, tokens=res.prompt_tokens + res.completion_tokens)
+    action = d.get("action") if d.get("action") in actions else "new"
     if action in {"followup", "ship", "drop"} and target not in ids:
         # The model named a session that doesn't exist: treat it as a new bug rather than guess.
         action, target = "new", None
