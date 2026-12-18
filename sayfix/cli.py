@@ -154,9 +154,12 @@ def _ask_env(name: str, question: str, secret: bool) -> None:
     if os.environ.get(name, "").strip() or not sys.stdin.isatty():
         return
     import getpass
+    from . import dotenv
     val = (getpass.getpass if secret else input)(question).strip()
     if val:
         os.environ[name] = val
+        dotenv.save(name, val)
+        print(f"  已存到 .env（只有你讀得到，不會上傳 git）")
 
 
 def cmd_studio(a) -> int:
@@ -175,6 +178,8 @@ def cmd_studio(a) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from . import dotenv
+    dotenv.load()  # keys saved by an earlier run; real environment variables win
     p = argparse.ArgumentParser(prog="sayfix")
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("transcribe"); s.add_argument("file"); s.add_argument("--language", default="zh")

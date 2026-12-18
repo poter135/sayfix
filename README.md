@@ -54,6 +54,8 @@ Edit engines:
 python3 -m sayfix studio --race       # asks for any key or model id that isn't set yet
 ```
 
+What you type is saved to `.env` in this folder (readable only by you, listed in `.gitignore`, never committed), so the next run doesn't ask again. Real environment variables win over `.env`; delete the file to be asked again.
+
 The screen splits in two: Fireworks Nexus on the left, the comparison model on the right, each with its own
 copy of the four tiles. Say one sentence and both sides start at the same instant, route it with their own
 model and edit every tile it means, in parallel, with the same prompts. Each side has a live stopwatch, tiles
