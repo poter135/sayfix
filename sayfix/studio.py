@@ -115,13 +115,15 @@ class Studio:
         r = router.route(text, [t.board() for t in self.tiles.values()], studio=True)
         metrics.record("route", action=r.action, target=r.target, ms=r.latency_ms, heard_ms=heard_ms,
                        model=r.served_model, tokens=r.tokens, text=text, mode="studio")
-        self.emit(type="route", action=r.action, tile=r.target, ms=r.latency_ms, model=r.served_model,
-                  instruction=r.instruction)
-        if r.action == "followup":
-            self.change(r.target, r.instruction)
-        elif r.action == "undo":
-            self.undo(r.target)
-        return {"action": r.action, "tile": r.target, "ms": r.latency_ms, "instruction": r.instruction}
+        self.emit(type="route", action=r.action, tile=r.target, tiles=r.targets, ms=r.latency_ms,
+                  model=r.served_model, instruction=r.instruction)
+        for tid in r.targets:
+            if r.action == "followup":
+                self.change(tid, r.instruction)
+            elif r.action == "undo":
+                self.undo(tid)
+        return {"action": r.action, "tile": r.target, "tiles": r.targets, "ms": r.latency_ms,
+                "instruction": r.instruction}
 
     def change(self, tid: str, instruction: str) -> None:
         tile = self.tiles[tid]
@@ -186,19 +188,30 @@ class Studio:
         return (data.get("result") or "改好了").strip(), ",".join(models)
 
     def _direct(self, tile: Tile, instruction: str) -> tuple[str, str]:
-        path = os.path.join(tile.dir, "index.html")
-        with open(path, encoding="utf-8") as fh:
-            html = fh.read()
-        res = fireworks.chat([{"role": "system", "content": DIRECT_SYSTEM},
-                              {"role": "user", "content": f"Change: {instruction}\n\nCurrent file:\n```html\n{html}\n```"}],
-                             max_tokens=6000, temperature=0)
-        m = re.search(r"```html\s*\n(.*?)```", res.text, re.S)
-        if not m or "<" not in m.group(1):
-            raise RuntimeError("模型沒有回傳完整的 HTML")
-        with open(path, "w", encoding="utf-8") as fh:
-            fh.write(m.group(1).strip() + "\n")
-        note = res.text[m.end():].strip().splitlines()
-        return (note[0] if note else "改好了"), res.served_model
+        r = direct_edit(tile.dir, instruction, fireworks.chat)
+        return r.message, r.model
+
+
+class Edit:
+    def __init__(self, message: str, model: str, tokens_in: int, tokens_out: int):
+        self.message, self.model, self.tokens_in, self.tokens_out = message, model, tokens_in, tokens_out
+
+
+def direct_edit(folder: str, instruction: str, chat) -> Edit:
+    """One model call returns the whole new index.html. Used by direct mode and by both sides of a race."""
+    path = os.path.join(folder, "index.html")
+    with open(path, encoding="utf-8") as fh:
+        html = fh.read()
+    res = chat([{"role": "system", "content": DIRECT_SYSTEM},
+                {"role": "user", "content": f"Change: {instruction}\n\nCurrent file:\n```html\n{html}\n```"}],
+               max_tokens=6000, temperature=0)
+    m = re.search(r"```html\s*\n(.*?)```", res.text, re.S)
+    if not m or "<" not in m.group(1):
+        raise RuntimeError("模型沒有回傳完整的 HTML")
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(m.group(1).strip() + "\n")
+    note = res.text[m.end():].strip().splitlines()
+    return Edit(note[0] if note else "改好了", res.served_model, res.prompt_tokens, res.completion_tokens)
 
 
 # -- HTTP ------------------------------------------------------------------------

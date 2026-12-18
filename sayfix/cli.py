@@ -149,7 +149,26 @@ def cmd_hub(a) -> int:
     return 0
 
 
+def _ask_env(name: str, question: str, secret: bool) -> None:
+    """Ask in the terminal for a value that isn't set. Keys are read with getpass and never printed or saved."""
+    if os.environ.get(name, "").strip() or not sys.stdin.isatty():
+        return
+    import getpass
+    val = (getpass.getpass if secret else input)(question).strip()
+    if val:
+        os.environ[name] = val
+
+
 def cmd_studio(a) -> int:
+    if a.race:
+        _ask_env("FIREWORKS_API_KEY", "Fireworks API key: ", True)
+        _ask_env("COMPARE_MODEL", "對照模型的 model id (COMPARE_MODEL): ", False)
+        if not (os.environ.get("COMPARE_API_KEY") or os.environ.get("ANTHROPIC_API_KEY")
+                or os.environ.get("OPENAI_API_KEY")):
+            _ask_env("COMPARE_API_KEY", "對照模型的 API key: ", True)
+        from .race import serve as race_serve
+        race_serve(a.config, a.port, a.workdir)
+        return 0
     from .studio import serve
     serve(a.config, a.port, a.workdir, a.mode)
     return 0
@@ -177,6 +196,8 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("studio", help="voice-controlled grid of live mini projects")
     s.add_argument("--config", default="demo/studio.json"); s.add_argument("--port", type=int, default=8787)
     s.add_argument("--workdir"); s.add_argument("--mode", choices=["claude", "direct"])
+    s.add_argument("--race", action="store_true",
+                   help="side by side: Fireworks Nexus vs the model in COMPARE_MODEL, same sentence, timed")
     s.set_defaults(fn=cmd_studio)
     a = p.parse_args(argv)
     return a.fn(a)

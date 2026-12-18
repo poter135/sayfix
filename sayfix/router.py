@@ -38,12 +38,14 @@ The screen is a grid of live previews. Each project has an id, a position (左�
 左下 bottom-left, 右下 bottom-right) and a description. The developer talks casually in Mandarin and refers
 to a project by position, by what it shows, or by what they want changed. Pick the one they mean.
 
-Actions:
-- "followup": a change to make in that project (also the default when they just describe a change).
-- "undo": they want the last change in that project reverted ("退回去", "剛剛那個不要").
-- "status": they ask how things are going. Use target "all" if no project is meant.
+A sentence can be about several projects at once ("全部換成深色", "上面兩個字放大"): list every project it means.
 
-Return one JSON object: {"action": ..., "target": <project id or "all">,
+Actions:
+- "followup": a change to make in those projects (also the default when they just describe a change).
+- "undo": they want the last change in those projects reverted ("退回去", "剛剛那個不要").
+- "status": they ask how things are going.
+
+Return one JSON object: {"action": ..., "targets": [<project ids>],
 "instruction": <the change, rewritten clearly in Traditional Chinese, keep any colors, numbers and words they said>,
 "title": "", "confidence": <0..1>}"""
 
@@ -60,6 +62,9 @@ class Route:
     latency_ms: int
     served_model: str
     tokens: int
+    targets: list = None  # studio: every tile the sentence means
+    tokens_in: int = 0
+    tokens_out: int = 0
 
 
 def _board(sessions: list[dict]) -> str:
@@ -78,11 +83,13 @@ def _parse(text: str) -> dict:
     return json.loads(m.group(0) if m else text)
 
 
-def route(utterance: str, sessions: list[dict], *, studio: bool = False) -> Route:
+def route(utterance: str, sessions: list[dict], *, studio: bool = False, chat=None) -> Route:
+    """Route one sentence. `chat` lets the race run the same router on another model."""
     ids = {s["id"] for s in sessions}
     system, actions = (STUDIO_SYSTEM, STUDIO_ACTIONS) if studio else (SYSTEM, ACTIONS)
+    chat = chat or fireworks.chat
     t0 = time.monotonic()
-    res = fireworks.chat(
+    res = chat(
         [{"role": "system", "content": system},
          {"role": "user", "content": f"Running sessions:\n{_board(sessions)}\n\nDeveloper said:\n{utterance}"}],
         model=ROUTER_MODEL, json_mode=True, temperature=0, max_tokens=300,
@@ -96,11 +103,22 @@ def route(utterance: str, sessions: list[dict], *, studio: bool = False) -> Rout
     target = str(target) if target is not None else None
     if studio:
         action = d.get("action") if d.get("action") in actions else "followup"
-        if action != "status" and target not in ids:
-            action, target = "status", "all"  # couldn't tell which tile: show the board instead of guessing
-        return Route(action=action, target=target, instruction=(d.get("instruction") or utterance).strip(),
+        raw = d.get("targets")
+        if not isinstance(raw, list):
+            raw = [target] if target is not None else []
+        if any(str(x) == "all" for x in raw):
+            raw = [s["id"] for s in sessions]
+        targets = [str(x) for x in raw if str(x) in ids]
+        targets = list(dict.fromkeys(targets))
+        if action != "status" and not targets:
+            action = "status"  # couldn't tell which tile: show the board instead of guessing
+        if action == "status":
+            targets = []
+        return Route(action=action, target=targets[0] if targets else "all",
+                     instruction=(d.get("instruction") or utterance).strip(),
                      title="", confidence=float(d.get("confidence") or 0), latency_ms=ms,
-                     served_model=res.served_model, tokens=res.prompt_tokens + res.completion_tokens)
+                     served_model=res.served_model, tokens=res.prompt_tokens + res.completion_tokens,
+                     targets=targets, tokens_in=res.prompt_tokens, tokens_out=res.completion_tokens)
     action = d.get("action") if d.get("action") in actions else "new"
     if action in {"followup", "ship", "drop"} and target not in ids:
         # The model named a session that doesn't exist: treat it as a new bug rather than guess.

@@ -16,4 +16,4 @@ build-backend = "setuptools.build_meta"
 packages = ["sayfix"]
 
 [tool.setuptools.package-data]
-sayfix = ["studio.html"]
+sayfix = ["studio.html", "race.html"]

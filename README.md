@@ -48,6 +48,30 @@ Edit engines:
   (`ANTHROPIC_BASE_URL=https://api.fireworks.ai/inference`, model `auto`). Needs the `claude` CLI.
 - `--mode direct`: one Nexus Auto call returns the whole new file. Fastest, fine for tiny tiles.
 
+## Race mode: Fireworks vs another model, side by side
+
+```sh
+python3 -m sayfix studio --race       # asks for any key or model id that isn't set yet
+```
+
+The screen splits in two: Fireworks Nexus on the left, the comparison model on the right, each with its own
+copy of the four tiles. Say one sentence and both sides start at the same instant, route it with their own
+model and edit every tile it means, in parallel, with the same prompts. Each side has a live stopwatch, tiles
+flash as they land, and the faster side gets a big "N×". A sentence can hit several tiles ("全部換成深色").
+"總結" shows the whole session: average time per sentence, routing and editing split, tokens, cost, and a bar
+per sentence. Stopping the server (Ctrl-C) prints the same summary and saves `.sayfix/race-summary.json`.
+
+| Variable | What |
+|---|---|
+| `FIREWORKS_API_KEY` | your Fireworks key |
+| `COMPARE_MODEL` | id of the model to compare against (required, your choice) |
+| `COMPARE_API_KEY` | key for that model's API |
+| `COMPARE_API` | `anthropic` (default) or `openai` for any OpenAI-compatible endpoint |
+| `COMPARE_BASE_URL`, `COMPARE_LABEL` | optional: other endpoint, name shown on screen |
+| `FIREWORKS_PRICE_IN/OUT`, `COMPARE_PRICE_IN/OUT` | optional: US$ per million tokens, to show cost |
+
+Race mode always uses the direct edit engine on both sides, so the only difference is the model.
+
 The four demo projects are in `demo/projects/`; `demo/studio.json` lists them with their positions. Point `--config` at your own list to use other projects.
 
 Tests (offline, a fake Fireworks server stands in; needs ffmpeg):
@@ -62,6 +86,8 @@ python -m unittest discover -s tests
 | --- | --- |
 | `sayfix/studio.py` | The studio server: tiles, edit engines, undo, live event stream |
 | `sayfix/studio.html` | The screen: 2×2 live previews, chat, push-to-talk, timings |
+| `sayfix/race.py`, `race.html` | Race mode: two lanes, same sentence, stopwatches, summary |
+| `sayfix/providers.py` | Fireworks and the comparison model behind one `chat()` |
 | `sayfix/router.py` | One fast Nexus Auto call that picks the tile (or session) a sentence is for |
 | `sayfix/fireworks.py` | Standard-library client for Nexus Auto chat and Fireworks Whisper |
 | `sayfix/sessions.py`, `sayfix/hub.py` | The same idea in a terminal, for bug-fix sessions on one repo (`sayfix hub`) |

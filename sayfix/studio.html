@@ -76,12 +76,13 @@ es.onmessage = e => {
   if(ev.type==='board'){ board(ev.tiles); document.getElementById('mode').textContent = ev.mode==='direct'?'Nexus Auto 直接改':'Claude Code on Nexus Auto'; }
   if(ev.type==='heard'){ add('msg me', esc(ev.text)); pending = {heard: ev.ms, t0: performance.now()}; }
   if(ev.type==='route'){
-    const where = ev.tile && names[ev.tile] ? names[ev.tile] : '全部';
+    const ids = (ev.tiles||[]).filter(i=>names[i]);
+    const where = ids.length===1 ? names[ids[0]] : ids.length>1 ? ids.map(i=>names[i].split('・')[0]).join('、') : '全部';
     const parts = [];
     if(pending && pending.heard!=null) parts.push(`聽寫 <b>${ev.ms!=null?pending.heard:''}</b> ms`);
     parts.push(`分派到「${esc(where)}」<b>${ev.ms}</b> ms`);
     add('timing', parts.join(' · ') + (ev.model?` · ${esc(ev.model)}`:''));
-    if(ev.tile && tiles[ev.tile]){ tiles[ev.tile].classList.add('target'); setTimeout(()=>tiles[ev.tile].classList.remove('target'),600); }
+    for(const id of (ev.tiles||[ev.tile])){ if(id && tiles[id]){ tiles[id].classList.add('target'); setTimeout(()=>tiles[id].classList.remove('target'),600); } }
     if(ev.action==='status') add('msg sys', Object.values(names).map(n=>esc(n)).join('<br>'));
   }
   if(ev.type==='working') setState(ev.tile,'working');

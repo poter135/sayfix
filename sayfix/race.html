@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sayfix 對決</title>
+<style>
+:root{--bg:#0b0e13;--panel:#151a21;--line:#2a313c;--text:#e6edf3;--muted:#8b949e;--fw:#f97316;--cmp:#7c8aa5;--ok:#3fb950;--bad:#f85149}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;height:100vh;display:grid;grid-template-rows:auto 1fr auto;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"PingFang TC","Noto Sans TC",sans-serif}
+.top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);gap:12px}
+.top h1{font-size:16px;margin:0}.top h1 small{color:var(--muted);font-weight:400;margin-left:8px}
+#said{font-size:15px;color:var(--muted);text-align:center;max-width:52vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#said b{color:var(--text);font-weight:600}
+.top .right{justify-self:end;display:flex;gap:8px}
+.top button{background:#21262d;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 14px;font-size:14px;cursor:pointer}
+.arena{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:14px;min-height:0;position:relative}
+.lane{display:flex;flex-direction:column;min-height:0;border:2px solid var(--line);border-radius:16px;background:var(--panel);overflow:hidden;transition:border-color .2s}
+.lane.win{border-color:var(--ok)}
+.lane header{display:flex;align-items:baseline;justify-content:space-between;padding:10px 14px}
+.lane .name{font-size:17px;font-weight:700}
+.lane[data-k=fw] .name{color:var(--fw)}.lane[data-k=cmp] .name{color:var(--cmp)}
+.lane .clock{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums}
+.lane .clock small{font-size:16px;color:var(--muted);margin-left:2px}
+.lane .clock.run{color:var(--fw)}.lane[data-k=cmp] .clock.run{color:#c9d1d9}
+.lane .sub{padding:0 14px 8px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;min-height:18px}
+.grid{flex:1;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:8px;padding:0 10px 10px;min-height:0}
+.tile{position:relative;border:2px solid var(--line);border-radius:10px;overflow:hidden;background:#fff;display:flex;flex-direction:column;min-height:0}
+.tile .tag{position:absolute;left:6px;top:6px;z-index:1;background:rgba(13,17,23,.78);color:#e6edf3;font-size:11px;padding:2px 7px;border-radius:999px}
+.tile iframe{flex:1;border:0;width:100%;background:#fff}
+.tile.working{border-color:var(--fw)}.lane[data-k=cmp] .tile.working{border-color:var(--cmp)}
+.tile.working::after{content:"修改中…";position:absolute;inset:0;display:grid;place-items:center;background:rgba(11,14,19,.35);color:#fff;font-weight:600;font-size:14px}
+.tile.flash{animation:flash .9s ease-out}
+.tile.bad{border-color:var(--bad)}
+@keyframes flash{0%{box-shadow:0 0 0 0 rgba(63,185,80,.95);border-color:var(--ok)}100%{box-shadow:0 0 0 16px rgba(63,185,80,0)}}
+#verdict{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(.8);opacity:0;pointer-events:none;background:rgba(11,14,19,.92);border:2px solid var(--ok);border-radius:20px;padding:18px 30px;text-align:center;transition:all .25s}
+#verdict.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#verdict .big{font-size:72px;font-weight:800;line-height:1;color:var(--ok);font-variant-numeric:tabular-nums}
+#verdict .small{font-size:15px;color:var(--text);margin-top:6px}
+.bottom{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:12px 16px;border-top:1px solid var(--line);background:var(--panel)}
+#talk{height:56px;padding:0 26px;border-radius:14px;border:0;background:var(--fw);color:#fff;font-size:17px;font-weight:700;cursor:pointer;user-select:none}
+#talk.rec{background:var(--bad)}
+form{display:flex;gap:6px}
+form input{flex:1;background:#0d1117;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:12px;font-size:16px}
+form button{background:#21262d;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:0 16px;font-size:15px}
+.score{display:flex;gap:16px;align-items:baseline;font-variant-numeric:tabular-nums;white-space:nowrap}
+.score .n{font-size:26px;font-weight:800;color:var(--ok)}
+.score .l{font-size:12px;color:var(--muted)}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:22px;width:min(760px,94vw)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h2{margin:0 0 4px;font-size:30px}dialog h2 span{color:var(--ok)}
+dialog p{margin:0 0 14px;color:var(--muted)}
+dialog table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin-bottom:14px}
+dialog th,dialog td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);font-size:14px}
+dialog th{color:var(--muted);font-weight:500}
+.rows{display:flex;flex-direction:column;gap:8px;max-height:40vh;overflow:auto}
+.row .q{font-size:13px;color:var(--muted);margin-bottom:3px}
+.bar{height:14px;border-radius:4px;margin:2px 0;display:flex;align-items:center}
+.bar span{font-size:11px;padding-left:6px;white-space:nowrap;color:#0b0e13;font-weight:700}
+.bar.fw{background:var(--fw)}.bar.cmp{background:var(--cmp)}
+.err{color:var(--bad)}
+@media(max-width:900px){.arena{grid-template-columns:1fr}.bottom{grid-template-columns:1fr}.top{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>sayfix 對決<small>同一句話，兩個模型同時改</small></h1>
+  <div id="said">按住說話，或打字。例如：全部換成深色</div>
+  <div class="right"><button id="sum">總結</button></div>
+</div>
+<main class="arena" id="arena"><div id="verdict"><div class="big" id="vbig"></div><div class="small" id="vsmall"></div></div></main>
+<div class="bottom">
+  <button id="talk">按住說話</button>
+  <form id="f"><input id="t" placeholder="或打字：左上的圖表換成紫色" autocomplete="off"><button>送出</button></form>
+  <div class="score" id="score"></div>
+</div>
+<dialog id="dlg"><div id="dbody"></div><form method="dialog"><button>關閉</button></form></dialog>
+<script>
+{
+const arena=document.getElementById('arena'), lanes={}, labels={};
+let tilesSpec=[], summary=null, vTimer=null;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=ms=>ms==null?'-':(ms/1000).toFixed(ms<10000?2:1);
+
+function build(ev){
+  arena.querySelectorAll('.lane').forEach(n=>n.remove());
+  tilesSpec=ev.tiles;
+  for(const l of ev.lanes){
+    labels[l.key]=l.label;
+    const el=document.createElement('section'); el.className='lane'; el.dataset.k=l.key;
+    el.innerHTML=`<header><span class="name">${esc(l.label)}</span><span class="clock"><span class="v">0.00</span><small>s</small></span></header>
+      <div class="sub"></div><div class="grid">${tilesSpec.map(t=>`<div class="tile" data-t="${esc(t.id)}"><span class="tag">${esc(t.position)}</span><iframe title="${esc(t.title)}" src="/tile/${esc(l.key)}/${esc(t.id)}/index.html"></iframe></div>`).join('')}</div>`;
+    arena.insertBefore(el, document.getElementById('verdict'));
+    lanes[l.key]={el, clock:el.querySelector('.clock'), v:el.querySelector('.clock .v'), sub:el.querySelector('.sub'), t0:null, raf:null};
+  }
+  score(ev.summary);
+}
+function tile(k,id){return lanes[k]?.el.querySelector(`.tile[data-t="${CSS.escape(id)}"]`)}
+function tick(k){const L=lanes[k]; if(L.t0==null) return; L.v.textContent=fmt(performance.now()-L.t0); L.raf=requestAnimationFrame(()=>tick(k))}
+function startClock(k){const L=lanes[k]; cancelAnimationFrame(L.raf); L.t0=performance.now(); L.clock.classList.add('run'); L.el.classList.remove('win'); tick(k)}
+function stopClock(k,ms){const L=lanes[k]; cancelAnimationFrame(L.raf); L.t0=null; L.clock.classList.remove('run'); L.v.textContent=fmt(ms)}
+function score(s){
+  summary=s; if(!s) return;
+  const fw=s.lanes.fw||{}, c=s.lanes.cmp||{};
+  let h=`<div><span class="n">${s.speedup?esc(s.speedup)+'×':'-'}</span> <span class="l">平均快</span></div>`;
+  h+=`<div><span class="l">${esc(fw.label)}</span> ${fmt(fw.avg_ms)}s</div><div><span class="l">${esc(c.label)}</span> ${fmt(c.avg_ms)}s</div>`;
+  if(s.cost_ratio) h+=`<div><span class="l">成本</span> ${esc(s.cost_ratio)}× 便宜</div>`;
+  document.getElementById('score').innerHTML=h;
+}
+function verdict(ratio){
+  const big=document.getElementById('vbig'), small=document.getElementById('vsmall'), v=document.getElementById('verdict');
+  if(ratio==null) return;
+  if(ratio>=1){ big.textContent=ratio.toFixed(1)+'×'; small.textContent=`${labels.fw} 比較快`; }
+  else { big.textContent=(1/ratio).toFixed(1)+'×'; small.textContent=`${labels.cmp} 比較快`; }
+  v.classList.add('show'); clearTimeout(vTimer); vTimer=setTimeout(()=>v.classList.remove('show'),2600);
+}
+function showSummary(){
+  const s=summary; if(!s) return;
+  const L=[s.lanes.fw,s.lanes.cmp].filter(Boolean);
+  const max=Math.max(1,...s.history.flatMap(r=>[r.fw_ms||0,r.cmp_ms||0]));
+  document.getElementById('dbody').innerHTML=
+   `<h2>${s.speedup?`${esc(labels.fw)} 快 <span>${esc(s.speedup)}×</span>`:'還沒有完成的比較'}</h2>
+    <p>${s.compared} 句話${s.saved_s!=null?`，一共省下 ${esc(s.saved_s)} 秒`:''}${s.cost_ratio?`，成本是對照模型的 1/${esc(s.cost_ratio)}`:''}</p>
+    <table><tr><th></th><th>平均一句</th><th>分派</th><th>改檔</th><th>tokens</th><th>花費</th><th>失敗</th></tr>
+    ${L.map(t=>`<tr><td>${esc(t.label)}</td><td>${fmt(t.avg_ms)} s</td><td>${t.rounds-t.errors?Math.round(t.route_ms/(t.rounds-t.errors)):'-'} ms</td><td>${fmt(t.rounds-t.errors?t.edit_ms/(t.rounds-t.errors):null)} s</td><td>${t.tokens_in+t.tokens_out}</td><td>${t.priced?'$'+t.cost.toFixed(4):'未設價格'}</td><td>${t.errors}</td></tr>`).join('')}</table>
+    <div class="rows">${s.history.map(r=>`<div class="row"><div class="q">${esc(r.text)}${r.ratio?` · ${esc(r.ratio)}×`:''}</div>
+      <div class="bar fw" style="width:${(r.fw_ms||0)/max*100}%"><span>${fmt(r.fw_ms)}s</span></div>
+      <div class="bar cmp" style="width:${(r.cmp_ms||0)/max*100}%"><span>${fmt(r.cmp_ms)}s</span></div></div>`).join('')}</div>`;
+  document.getElementById('dlg').showModal();
+}
+document.getElementById('sum').onclick=showSummary;
+
+const es=new EventSource('/api/events');
+es.onmessage=e=>{
+  const ev=JSON.parse(e.data), L=lanes[ev.lane];
+  if(ev.type==='board') build(ev);
+  if(ev.type==='heard') document.getElementById('said').innerHTML=`第 ${ev.round} 句：<b>${esc(ev.text)}</b>${ev.ms!=null?`　聽寫 ${ev.ms} ms`:''}`;
+  if(ev.type==='lane_start'){ startClock(ev.lane); L.sub.textContent=ev.waited_ms>300?`等上一句 ${fmt(ev.waited_ms)}s 才開始`:'分派中…'; }
+  if(ev.type==='route'){ L.sub.textContent=`分派 ${ev.ms} ms → ${(ev.tiles||[]).length?ev.tiles.map(id=>tilesSpec.find(t=>t.id===id)?.position||id).join('、'):'沒有對到格子'}`;
+    for(const id of ev.tiles||[]) tile(ev.lane,id)?.classList.add('working'); }
+  if(ev.type==='done'){ const el=tile(ev.lane,ev.tile); if(el){ el.classList.remove('working'); if(ev.reload) el.querySelector('iframe').src=`/tile/${ev.lane}/${ev.tile}/index.html?${Date.now()}`;
+    el.classList.toggle('bad',!ev.ok); if(ev.ok){el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');} } }
+  if(ev.type==='lane_done'){ stopClock(ev.lane, ev.ms); L.sub.innerHTML = ev.ok? `分派 ${ev.route_ms} ms · 改檔 ${fmt(ev.edit_ms)} s · ${ev.tokens_in+ev.tokens_out} tokens${ev.cost!=null?` · $${ev.cost.toFixed(4)}`:''}` : `<span class="err">${esc(ev.error||'有一格沒改成')}</span>`;
+    L.el.querySelectorAll('.tile.working').forEach(t=>t.classList.remove('working')); }
+  if(ev.type==='race_done'){ score(ev.summary); if(ev.ratio!=null){ lanes[ev.ratio>=1?'fw':'cmp']?.el.classList.add('win'); verdict(ev.ratio);} }
+  if(ev.type==='error') document.getElementById('said').innerHTML=`<span class="err">${esc(ev.message)}</span>`;
+};
+
+document.getElementById('f').onsubmit=async e=>{e.preventDefault(); const t=document.getElementById('t'), text=t.value.trim(); if(!text) return; t.value='';
+  await fetch('/api/text',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});};
+
+let rec=null, chunks=[]; const btn=document.getElementById('talk');
+async function start(){ if(rec) return;
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  rec=new MediaRecorder(stream,{mimeType:MediaRecorder.isTypeSupported('audio/webm')?'audio/webm':''});
+  chunks=[]; rec.ondataavailable=e=>chunks.push(e.data);
+  rec.onstop=async()=>{ stream.getTracks().forEach(t=>t.stop()); const blob=new Blob(chunks,{type:rec.mimeType||'audio/webm'}); rec=null;
+    btn.classList.remove('rec'); btn.textContent='按住說話';
+    if(blob.size>2000) await fetch('/api/say',{method:'POST',headers:{'Content-Type':blob.type},body:blob}); };
+  rec.start(); btn.classList.add('rec'); btn.textContent='說完放開'; }
+function stop(){ if(rec&&rec.state==='recording') rec.stop(); }
+btn.addEventListener('pointerdown',start); btn.addEventListener('pointerup',stop); btn.addEventListener('pointerleave',stop);
+document.addEventListener('keydown',e=>{ if(e.code==='Space'&&document.activeElement.tagName!=='INPUT'&&!e.repeat){e.preventDefault(); start();}});
+document.addEventListener('keyup',e=>{ if(e.code==='Space'&&document.activeElement.tagName!=='INPUT'){e.preventDefault(); stop();}});
+}
+</script>
+</body>
+</html>
