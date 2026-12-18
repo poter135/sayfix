@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>sayfix 對決</title>
+<title>sayfix race</title>
 <style>
 :root{--bg:#0b0e13;--panel:#151a21;--line:#2a313c;--text:#e6edf3;--muted:#8b949e;--fw:#f97316;--cmp:#7c8aa5;--ok:#3fb950;--bad:#f85149}
 *{box-sizing:border-box;min-width:0}
@@ -29,7 +29,7 @@ body{margin:0;height:100vh;display:grid;grid-template-rows:auto 1fr auto;backgro
 .tile .tag{position:absolute;left:6px;top:6px;z-index:1;background:rgba(13,17,23,.78);color:#e6edf3;font-size:11px;padding:2px 7px;border-radius:999px}
 .tile iframe{flex:1;border:0;width:100%;background:#fff}
 .tile.working{border-color:var(--fw)}.lane[data-k=cmp] .tile.working{border-color:var(--cmp)}
-.tile.working::after{content:"修改中…";position:absolute;inset:0;display:grid;place-items:center;background:rgba(11,14,19,.35);color:#fff;font-weight:600;font-size:14px}
+.tile.working::after{content:"working…";position:absolute;inset:0;display:grid;place-items:center;background:rgba(11,14,19,.35);color:#fff;font-weight:600;font-size:14px}
 .tile.flash{animation:flash .9s ease-out}
 .tile.bad{border-color:var(--bad)}
 @keyframes flash{0%{box-shadow:0 0 0 0 rgba(63,185,80,.95);border-color:var(--ok)}100%{box-shadow:0 0 0 16px rgba(63,185,80,0)}}
@@ -64,17 +64,17 @@ dialog th{color:var(--muted);font-weight:500}
 </head>
 <body>
 <div class="top">
-  <h1>sayfix 對決<small>同一句話，兩個模型同時改</small></h1>
-  <div id="said">按住說話，或打字。例如：全部換成深色</div>
-  <div class="right"><button id="sum">總結</button></div>
+  <h1>sayfix race<small>one sentence, two models, same moment</small></h1>
+  <div id="said">Hold to talk, or type. Try: make everything dark</div>
+  <div class="right"><button id="sum">Summary</button></div>
 </div>
 <main class="arena" id="arena"><div id="verdict"><div class="big" id="vbig"></div><div class="small" id="vsmall"></div></div></main>
 <div class="bottom">
-  <button id="talk">按住說話</button>
-  <form id="f"><input id="t" placeholder="或打字：左上的圖表換成紫色" autocomplete="off"><button>送出</button></form>
+  <button id="talk">Hold to talk</button>
+  <form id="f"><input id="t" placeholder="Or type: make the top-left chart purple" autocomplete="off"><button>Send</button></form>
   <div class="score" id="score"></div>
 </div>
-<dialog id="dlg"><div id="dbody"></div><form method="dialog"><button>關閉</button></form></dialog>
+<dialog id="dlg"><div id="dbody"></div><form method="dialog"><button>Close</button></form></dialog>
 <script>
 {
 const arena=document.getElementById('arena'), lanes={}, labels={};
@@ -102,16 +102,16 @@ function stopClock(k,ms){const L=lanes[k]; cancelAnimationFrame(L.raf); L.t0=nul
 function score(s){
   summary=s; if(!s) return;
   const fw=s.lanes.fw||{}, c=s.lanes.cmp||{};
-  let h=`<div><span class="n">${s.speedup?esc(s.speedup)+'×':'-'}</span> <span class="l">平均快</span></div>`;
+  let h=`<div><span class="n">${s.speedup?esc(s.speedup)+'×':'-'}</span> <span class="l">faster on average</span></div>`;
   h+=`<div><span class="l">${esc(fw.label)}</span> ${fmt(fw.avg_ms)}s</div><div><span class="l">${esc(c.label)}</span> ${fmt(c.avg_ms)}s</div>`;
-  if(s.cost_ratio) h+=`<div><span class="l">成本</span> ${esc(s.cost_ratio)}× 便宜</div>`;
+  if(s.cost_ratio) h+=`<div><span class="l">cost</span> ${esc(s.cost_ratio)}× cheaper</div>`;
   document.getElementById('score').innerHTML=h;
 }
 function verdict(ratio){
   const big=document.getElementById('vbig'), small=document.getElementById('vsmall'), v=document.getElementById('verdict');
   if(ratio==null) return;
-  if(ratio>=1){ big.textContent=ratio.toFixed(1)+'×'; small.textContent=`${labels.fw} 比較快`; }
-  else { big.textContent=(1/ratio).toFixed(1)+'×'; small.textContent=`${labels.cmp} 比較快`; }
+  if(ratio>=1){ big.textContent=ratio.toFixed(1)+'×'; small.textContent=`${labels.fw} is faster`; }
+  else { big.textContent=(1/ratio).toFixed(1)+'×'; small.textContent=`${labels.cmp} is faster`; }
   v.classList.add('show'); clearTimeout(vTimer); vTimer=setTimeout(()=>v.classList.remove('show'),2600);
 }
 function showSummary(){
@@ -119,10 +119,10 @@ function showSummary(){
   const L=[s.lanes.fw,s.lanes.cmp].filter(Boolean);
   const max=Math.max(1,...s.history.flatMap(r=>[r.fw_ms||0,r.cmp_ms||0]));
   document.getElementById('dbody').innerHTML=
-   `<h2>${s.speedup?`${esc(labels.fw)} 快 <span>${esc(s.speedup)}×</span>`:'還沒有完成的比較'}</h2>
-    <p>${s.compared} 句話${s.saved_s!=null?`，一共省下 ${esc(s.saved_s)} 秒`:''}${s.cost_ratio?`，成本是對照模型的 1/${esc(s.cost_ratio)}`:''}</p>
-    <table><tr><th></th><th>平均一句</th><th>分派</th><th>改檔</th><th>tokens</th><th>花費</th><th>失敗</th></tr>
-    ${L.map(t=>`<tr><td>${esc(t.label)}</td><td>${fmt(t.avg_ms)} s</td><td>${t.rounds-t.errors?Math.round(t.route_ms/(t.rounds-t.errors)):'-'} ms</td><td>${fmt(t.rounds-t.errors?t.edit_ms/(t.rounds-t.errors):null)} s</td><td>${t.tokens_in+t.tokens_out}</td><td>${t.priced?'$'+t.cost.toFixed(4):'未設價格'}</td><td>${t.errors}</td></tr>`).join('')}</table>
+   `<h2>${s.speedup?`${esc(labels.fw)} is <span>${esc(s.speedup)}×</span> faster`:'No finished comparisons yet'}</h2>
+    <p>${s.compared} sentence${s.compared===1?'':'s'}${s.saved_s!=null?`, ${esc(s.saved_s)} s saved in total`:''}${s.cost_ratio?`, at 1/${esc(s.cost_ratio)} of the comparison model's cost`:''}</p>
+    <table><tr><th></th><th>Avg per sentence</th><th>Routing</th><th>Editing</th><th>Tokens</th><th>Cost</th><th>Failed</th></tr>
+    ${L.map(t=>`<tr><td>${esc(t.label)}</td><td>${fmt(t.avg_ms)} s</td><td>${t.rounds-t.errors?Math.round(t.route_ms/(t.rounds-t.errors)):'-'} ms</td><td>${fmt(t.rounds-t.errors?t.edit_ms/(t.rounds-t.errors):null)} s</td><td>${t.tokens_in+t.tokens_out}</td><td>${t.priced?'$'+t.cost.toFixed(4):'no price set'}</td><td>${t.errors}</td></tr>`).join('')}</table>
     <div class="rows">${s.history.map(r=>`<div class="row"><div class="q">${esc(r.text)}${r.ratio?` · ${esc(r.ratio)}×`:''}</div>
       <div class="bar fw" style="width:${(r.fw_ms||0)/max*100}%"><span>${fmt(r.fw_ms)}s</span></div>
       <div class="bar cmp" style="width:${(r.cmp_ms||0)/max*100}%"><span>${fmt(r.cmp_ms)}s</span></div></div>`).join('')}</div>`;
@@ -134,13 +134,13 @@ const es=new EventSource('/api/events');
 es.onmessage=e=>{
   const ev=JSON.parse(e.data), L=lanes[ev.lane];
   if(ev.type==='board') build(ev);
-  if(ev.type==='heard') document.getElementById('said').innerHTML=`第 ${ev.round} 句：<b>${esc(ev.text)}</b>${ev.ms!=null?`　聽寫 ${ev.ms} ms`:''}`;
-  if(ev.type==='lane_start'){ startClock(ev.lane); L.sub.textContent=ev.waited_ms>300?`等上一句 ${fmt(ev.waited_ms)}s 才開始`:'分派中…'; }
-  if(ev.type==='route'){ L.sub.textContent=`分派 ${ev.ms} ms → ${(ev.tiles||[]).length?ev.tiles.map(id=>tilesSpec.find(t=>t.id===id)?.position||id).join('、'):'沒有對到格子'}`;
+  if(ev.type==='heard') document.getElementById('said').innerHTML=`#${ev.round}: <b>${esc(ev.text)}</b>${ev.ms!=null?` · heard in ${ev.ms} ms`:''}`;
+  if(ev.type==='lane_start'){ startClock(ev.lane); L.sub.textContent=ev.waited_ms>300?`waited ${fmt(ev.waited_ms)}s for the previous sentence`:'routing…'; }
+  if(ev.type==='route'){ L.sub.textContent=`routed in ${ev.ms} ms → ${(ev.tiles||[]).length?ev.tiles.map(id=>tilesSpec.find(t=>t.id===id)?.position||id).join(', '):'no matching tile'}`;
     for(const id of ev.tiles||[]) tile(ev.lane,id)?.classList.add('working'); }
   if(ev.type==='done'){ const el=tile(ev.lane,ev.tile); if(el){ el.classList.remove('working'); if(ev.reload) el.querySelector('iframe').src=`/tile/${ev.lane}/${ev.tile}/index.html?${Date.now()}`;
     el.classList.toggle('bad',!ev.ok); if(ev.ok){el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');} } }
-  if(ev.type==='lane_done'){ stopClock(ev.lane, ev.ms); L.sub.innerHTML = ev.ok? `分派 ${ev.route_ms} ms · 改檔 ${fmt(ev.edit_ms)} s · ${ev.tokens_in+ev.tokens_out} tokens${ev.cost!=null?` · $${ev.cost.toFixed(4)}`:''}` : `<span class="err">${esc(ev.error||'有一格沒改成')}</span>`;
+  if(ev.type==='lane_done'){ stopClock(ev.lane, ev.ms); L.sub.innerHTML = ev.ok? `routing ${ev.route_ms} ms · editing ${fmt(ev.edit_ms)} s · ${ev.tokens_in+ev.tokens_out} tokens${ev.cost!=null?` · $${ev.cost.toFixed(4)}`:''}` : `<span class="err">${esc(ev.error||'a tile was not changed')}</span>`;
     L.el.querySelectorAll('.tile.working').forEach(t=>t.classList.remove('working')); }
   if(ev.type==='race_done'){ score(ev.summary); if(ev.ratio!=null){ lanes[ev.ratio>=1?'fw':'cmp']?.el.classList.add('win'); verdict(ev.ratio);} }
   if(ev.type==='error') document.getElementById('said').innerHTML=`<span class="err">${esc(ev.message)}</span>`;
@@ -155,9 +155,9 @@ async function start(){ if(rec) return;
   rec=new MediaRecorder(stream,{mimeType:MediaRecorder.isTypeSupported('audio/webm')?'audio/webm':''});
   chunks=[]; rec.ondataavailable=e=>chunks.push(e.data);
   rec.onstop=async()=>{ stream.getTracks().forEach(t=>t.stop()); const blob=new Blob(chunks,{type:rec.mimeType||'audio/webm'}); rec=null;
-    btn.classList.remove('rec'); btn.textContent='按住說話';
+    btn.classList.remove('rec'); btn.textContent='Hold to talk';
     if(blob.size>2000) await fetch('/api/say',{method:'POST',headers:{'Content-Type':blob.type},body:blob}); };
-  rec.start(); btn.classList.add('rec'); btn.textContent='說完放開'; }
+  rec.start(); btn.classList.add('rec'); btn.textContent='Release to send'; }
 function stop(){ if(rec&&rec.state==='recording') rec.stop(); }
 btn.addEventListener('pointerdown',start); btn.addEventListener('pointerup',stop); btn.addEventListener('pointerleave',stop);
 document.addEventListener('keydown',e=>{ if(e.code==='Space'&&document.activeElement.tagName!=='INPUT'&&!e.repeat){e.preventDefault(); start();}});

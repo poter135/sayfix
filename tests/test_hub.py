@@ -95,7 +95,7 @@ class HubTest(unittest.TestCase):
         self.assertEqual(s.turns, 2)
         self.assertTrue(s.claude_session.startswith("sess-"))
         self.assertTrue(s.tests_passed)
-        self.assertIn("分派", out.getvalue())
+        self.assertIn("routed", out.getvalue())
         REPLY["echo 那個不用了"] = {"action": "drop", "target": "B", "instruction": "", "confidence": 0.9}
         hub.handle("echo 那個不用了")
         self.assertEqual(hub.mgr.sessions["B"].state, "dropped")

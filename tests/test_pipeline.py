@@ -88,7 +88,7 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(rep.severity, "major")
         self.assertEqual(rep.meta["served_model"], "glm-5p3")
         md = structure.to_markdown(rep, tr.text)
-        for s in ("### 重現步驟", "1. 開啟 Nightcall", "`src/player.py`", "- [ ] iOS 版本", "原始語音逐字稿"):
+        for s in ("### Steps to reproduce", "1. 開啟 Nightcall", "`src/player.py`", "- [ ] iOS 版本", "Original voice transcript"):
             self.assertIn(s, md)
         self.assertTrue(any(c[1] == "Bearer fw_test" for c in CALLS))
 

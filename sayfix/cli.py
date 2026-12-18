@@ -26,7 +26,7 @@ def repo_files(root: str = ".") -> list[str]:
 def report_from_media(path: str, root: str = ".") -> tuple[structure.BugReport, str, dict]:
     work = tempfile.mkdtemp(prefix="sayfix-")
     audio = media.to_speech_audio(path, work)
-    tr = fireworks.transcribe(audio, prompt="這是一段 App 的 bug 回報。")
+    tr = fireworks.transcribe(audio, prompt="A bug report for an app. 這是一段 App 的 bug 回報。")
     rep = structure.structure(tr.text, repo_files(root))
     stats = {"audio_seconds": tr.duration, "whisper_seconds": round(tr.seconds, 2), **rep.meta}
     return rep, tr.text, stats
@@ -72,7 +72,7 @@ def cmd_triage(a) -> int:
     src = media.download(urls[0], work, os.environ.get("GITHUB_TOKEN"))
     rep, text, stats = report_from_media(src)
     new_body = "\n".join([MARKER, structure.to_markdown(rep, text, audio_ref=urls[0]),
-                          "", "---", "<details><summary>原本的 issue 內容</summary>", "", body, "", "</details>"])
+                          "", "---", "<details><summary>Original issue text</summary>", "", body, "", "</details>"])
     title = issue.get("title") or ""
     new_title = rep.title if (not title.strip() or len(title) < 8 or title.lower().startswith("voice")) else title
     github.update_issue(repo, num, title=new_title, body=new_body)
@@ -93,7 +93,7 @@ Instructions:
 - If tests exist, run them{test_hint}. Add or update one test that would have caught this bug when practical.
 - Do not touch CI config, secrets, or .github/.
 - Do not create commits or branches; the workflow commits your changes.
-- Finish with a short summary in Traditional Chinese: root cause, what you changed, how you verified it.
+- Finish with a short summary in English: root cause, what you changed, how you verified it.
 - If the report lacks information to fix it safely, change nothing and explain what is missing.
 """
 
@@ -102,7 +102,7 @@ def cmd_fix_prompt(a) -> int:
     from . import github
     repo = a.repo or os.environ["GITHUB_REPOSITORY"]
     issue = github.get_issue(repo, a.issue)
-    body = (issue.get("body") or "").split("<details><summary>原本的 issue 內容</summary>")[0]
+    body = (issue.get("body") or "").split("<details><summary>Original issue text</summary>")[0]
     test_cmd = os.environ.get("SAYFIX_TEST_CMD", "").strip()
     print(FIX_PROMPT.format(num=a.issue, title=issue.get("title", ""), body=body.replace(MARKER, "").strip(),
                             test_hint=f" with `{test_cmd}`" if test_cmd else ""))
@@ -159,16 +159,16 @@ def _ask_env(name: str, question: str, secret: bool) -> None:
     if val:
         os.environ[name] = val
         dotenv.save(name, val)
-        print(f"  已存到 .env（只有你讀得到，不會上傳 git）")
+        print("  Saved to .env (readable only by you, never committed)")
 
 
 def cmd_studio(a) -> int:
     if a.race:
         _ask_env("FIREWORKS_API_KEY", "Fireworks API key: ", True)
-        _ask_env("COMPARE_MODEL", "對照模型的 model id (COMPARE_MODEL): ", False)
+        _ask_env("COMPARE_MODEL", "Comparison model id (COMPARE_MODEL): ", False)
         if not (os.environ.get("COMPARE_API_KEY") or os.environ.get("ANTHROPIC_API_KEY")
                 or os.environ.get("OPENAI_API_KEY")):
-            _ask_env("COMPARE_API_KEY", "對照模型的 API key: ", True)
+            _ask_env("COMPARE_API_KEY", "Comparison model API key: ", True)
         from .race import serve as race_serve
         race_serve(a.config, a.port, a.workdir)
         return 0
@@ -182,7 +182,7 @@ def main(argv: list[str] | None = None) -> int:
     dotenv.load()  # keys saved by an earlier run; real environment variables win
     p = argparse.ArgumentParser(prog="sayfix")
     sub = p.add_subparsers(dest="cmd", required=True)
-    s = sub.add_parser("transcribe"); s.add_argument("file"); s.add_argument("--language", default="zh")
+    s = sub.add_parser("transcribe"); s.add_argument("file"); s.add_argument("--language", default=None, help="leave out to detect any language")
     s.set_defaults(fn=cmd_transcribe)
     s = sub.add_parser("report", help="voice/screen recording -> structured bug report")
     s.add_argument("file"); s.add_argument("--repo-dir", default="."); s.add_argument("--json", action="store_true")

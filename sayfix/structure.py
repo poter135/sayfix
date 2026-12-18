@@ -8,11 +8,11 @@ from dataclasses import dataclass, field
 from . import fireworks
 
 SYSTEM = """You turn a developer's spoken bug report into a precise GitHub issue.
-The speaker is usually talking Mandarin Chinese, casually, with filler words and self-corrections.
+The speaker may talk in any language (often Mandarin Chinese), casually, with filler words and self-corrections.
 Rules:
 - Only state what the speaker said or what follows directly from it. Never invent steps, versions or error messages.
 - If something needed to reproduce is missing, list it under "missing_info" instead of guessing.
-- Write every field in Traditional Chinese, except code identifiers and file paths.
+- Write every field in English, except code identifiers and file paths.
 - "suspected_files": pick at most 5 paths ONLY from the provided repository file list that most likely contain the bug. Empty list if unsure.
 - "severity": one of "blocker", "major", "minor", "cosmetic".
 Return one JSON object with exactly these keys:
@@ -67,7 +67,7 @@ def parse(obj: dict, repo_files: list[str] | None = None) -> BugReport:
     if sev not in {"blocker", "major", "minor", "cosmetic"}:
         sev = "major"
     return BugReport(
-        title=str(obj.get("title", "")).strip()[:70] or "語音回報的 bug",
+        title=str(obj.get("title", "")).strip()[:70] or "Bug reported by voice",
         summary=str(obj.get("summary", "")).strip(),
         steps=_as_list(obj.get("steps")),
         expected=str(obj.get("expected", "")).strip(),
@@ -111,21 +111,21 @@ SEV_LABEL = {"blocker": "🔴 blocker", "major": "🟠 major", "minor": "🟡 mi
 
 
 def to_markdown(r: BugReport, transcript: str, audio_ref: str = "") -> str:
-    lines = [f"**嚴重度：** {SEV_LABEL.get(r.severity, r.severity)}", "", r.summary, ""]
+    lines = [f"**Severity:** {SEV_LABEL.get(r.severity, r.severity)}", "", r.summary, ""]
     if r.steps:
-        lines += ["### 重現步驟"] + [f"{i}. {s}" for i, s in enumerate(r.steps, 1)] + [""]
-    lines += ["### 預期", r.expected or "（未說明）", "", "### 實際", r.actual or "（未說明）", ""]
+        lines += ["### Steps to reproduce"] + [f"{i}. {s}" for i, s in enumerate(r.steps, 1)] + [""]
+    lines += ["### Expected", r.expected or "(not stated)", "", "### Actual", r.actual or "(not stated)", ""]
     if r.environment:
-        lines += ["### 環境", r.environment, ""]
+        lines += ["### Environment", r.environment, ""]
     if r.suspected_files:
-        lines += ["### 可能相關的檔案"] + [f"- `{f}`" for f in r.suspected_files] + [""]
+        lines += ["### Possibly related files"] + [f"- `{f}`" for f in r.suspected_files] + [""]
     if r.missing_info:
-        lines += ["### 還缺的資訊"] + [f"- [ ] {m}" for m in r.missing_info] + [""]
+        lines += ["### Still missing"] + [f"- [ ] {m}" for m in r.missing_info] + [""]
     if r.fix_hint:
-        lines += ["### 給 agent 的修正方向", r.fix_hint, ""]
-    lines += ["<details><summary>原始語音逐字稿</summary>", "", transcript.strip(), "", "</details>"]
+        lines += ["### Fix direction for the agent", r.fix_hint, ""]
+    lines += ["<details><summary>Original voice transcript</summary>", "", transcript.strip(), "", "</details>"]
     if audio_ref:
-        lines += ["", f"語音檔：{audio_ref}"]
+        lines += ["", f"Voice recording: {audio_ref}"]
     m = r.meta
     if m:
         lines += ["", f"<sub>sayfix · Nexus Auto → {m.get('served_model')} · "

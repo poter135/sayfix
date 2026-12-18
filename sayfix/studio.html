@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -44,9 +44,9 @@ form button{background:#21262d;border:1px solid var(--line);color:var(--text);bo
   <h1>sayfix studio<small id="mode"></small></h1>
   <div class="log" id="log"></div>
   <div class="controls">
-    <button id="talk">按住說話</button>
-    <div class="hint">也可以按住空白鍵說話</div>
-    <form id="f"><input id="t" placeholder="或打字，例如：左上的圖表換成紫色" autocomplete="off"><button>送出</button></form>
+    <button id="talk">Hold to talk</button>
+    <div class="hint">or hold the space bar</div>
+    <form id="f"><input id="t" placeholder="Or type: make the top-left chart purple" autocomplete="off"><button>Send</button></form>
   </div>
 </aside>
 <script>
@@ -60,38 +60,38 @@ const esc = s => (s||'').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&g
 function board(list){
   grid.innerHTML='';
   for(const t of list){
-    names[t.id] = t.position + '・' + t.title;
+    names[t.id] = t.position + ' · ' + t.title;
     const el=document.createElement('section'); el.className='tile'; el.id='tile-'+t.id;
-    el.innerHTML=`<header><b>${esc(t.position)}・${esc(t.title)}</b><span class="state">待命</span></header><iframe src="/tile/${t.id}/index.html"></iframe>`;
+    el.innerHTML=`<header><b>${esc(t.position)} · ${esc(t.title)}</b><span class="state">idle</span></header><iframe src="/tile/${t.id}/index.html"></iframe>`;
     grid.appendChild(el); tiles[t.id]=el;
   }
 }
-function setState(id, s){ const el=tiles[id]; if(!el) return; el.classList.toggle('working', s==='working'); el.querySelector('.state').textContent = s==='working'?'修改中…':'待命'; }
+function setState(id, s){ const el=tiles[id]; if(!el) return; el.classList.toggle('working', s==='working'); el.querySelector('.state').textContent = s==='working'?'working…':'idle'; }
 function flash(id){ const el=tiles[id]; el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
 function reload(id){ const f=tiles[id].querySelector('iframe'); f.src='/tile/'+id+'/index.html?'+Date.now(); }
 
 const es = new EventSource('/api/events');
 es.onmessage = e => {
   const ev = JSON.parse(e.data);
-  if(ev.type==='board'){ board(ev.tiles); document.getElementById('mode').textContent = ev.mode==='direct'?'Nexus Auto 直接改':'Claude Code on Nexus Auto'; }
+  if(ev.type==='board'){ board(ev.tiles); document.getElementById('mode').textContent = ev.mode==='direct'?'Nexus Auto, direct edit':'Claude Code on Nexus Auto'; }
   if(ev.type==='heard'){ add('msg me', esc(ev.text)); pending = {heard: ev.ms, t0: performance.now()}; }
   if(ev.type==='route'){
     const ids = (ev.tiles||[]).filter(i=>names[i]);
-    const where = ids.length===1 ? names[ids[0]] : ids.length>1 ? ids.map(i=>names[i].split('・')[0]).join('、') : '全部';
+    const where = ids.length===1 ? names[ids[0]] : ids.length>1 ? ids.map(i=>names[i].split(' · ')[0]).join(', ') : 'all';
     const parts = [];
-    if(pending && pending.heard!=null) parts.push(`聽寫 <b>${ev.ms!=null?pending.heard:''}</b> ms`);
-    parts.push(`分派到「${esc(where)}」<b>${ev.ms}</b> ms`);
+    if(pending && pending.heard!=null) parts.push(`heard <b>${ev.ms!=null?pending.heard:''}</b> ms`);
+    parts.push(`routed to “${esc(where)}” <b>${ev.ms}</b> ms`);
     add('timing', parts.join(' · ') + (ev.model?` · ${esc(ev.model)}`:''));
     for(const id of (ev.tiles||[ev.tile])){ if(id && tiles[id]){ tiles[id].classList.add('target'); setTimeout(()=>tiles[id].classList.remove('target'),600); } }
     if(ev.action==='status') add('msg sys', Object.values(names).map(n=>esc(n)).join('<br>'));
   }
   if(ev.type==='working') setState(ev.tile,'working');
-  if(ev.type==='queued') add('timing', `「${esc(names[ev.tile])}」還在改，這句排在後面`);
+  if(ev.type==='queued') add('timing', `“${esc(names[ev.tile])}” is still working; this one is queued`);
   if(ev.type==='done'){
     setState(ev.tile,'idle');
     if(ev.reload) reload(ev.tile);
     if(ev.ok) flash(ev.tile);
-    add('msg sys'+(ev.ok?'':' err'), `<span class="who">${esc(names[ev.tile])} · ${ev.seconds} 秒</span>${esc(ev.message)}`);
+    add('msg sys'+(ev.ok?'':' err'), `<span class="who">${esc(names[ev.tile])} · ${ev.seconds} s</span>${esc(ev.message)}`);
   }
   if(ev.type==='error') add('msg sys err', esc(ev.message));
 };
@@ -110,9 +110,9 @@ async function start(){
   rec = new MediaRecorder(stream, {mimeType: MediaRecorder.isTypeSupported('audio/webm')?'audio/webm':''});
   chunks=[]; rec.ondataavailable=e=>chunks.push(e.data);
   rec.onstop=async()=>{ stream.getTracks().forEach(t=>t.stop()); const blob=new Blob(chunks,{type:rec.mimeType||'audio/webm'}); rec=null;
-    btn.classList.remove('rec'); btn.textContent='按住說話';
+    btn.classList.remove('rec'); btn.textContent='Hold to talk';
     if(blob.size>2000) await fetch('/api/say',{method:'POST',headers:{'Content-Type':blob.type},body:blob}); };
-  rec.start(); btn.classList.add('rec'); btn.textContent='說完放開';
+  rec.start(); btn.classList.add('rec'); btn.textContent='Release to send';
 }
 function stop(){ if(rec && rec.state==='recording') rec.stop(); }
 btn.addEventListener('pointerdown', start); btn.addEventListener('pointerup', stop); btn.addEventListener('pointerleave', stop);

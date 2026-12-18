@@ -79,7 +79,7 @@ class RaceTest(unittest.TestCase):
                         events.append(json.loads(line[6:]))
         threading.Thread(target=listen, daemon=True).start()
         time.sleep(0.3)
-        self.assertIn("sayfix 對決", urllib.request.urlopen(base + "/").read().decode())
+        self.assertIn("sayfix race", urllib.request.urlopen(base + "/").read().decode())
         board = events[0]
         self.assertEqual([l["key"] for l in board["lanes"]], ["fw", "cmp"])
         self.assertEqual(board["lanes"][1]["label"], "cmp-model-under-test")

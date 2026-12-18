@@ -22,11 +22,11 @@ Developer said: {instruction}
 - Find the root cause and make the smallest fix. Add one test that would have caught it.
 - Run the tests{test_hint}.
 - Do not commit, push, or touch CI config.
-- Answer in Traditional Chinese, in at most 3 short sentences: root cause, change, test result.
+- Answer in English, in at most 3 short sentences: root cause, change, test result.
 - If you need information from the developer, ask one short question and change nothing."""
 
 FOLLOWUP_PROMPT = """The developer said, about this same bug: {instruction}
-Act on it. Same rules as before. Answer in at most 3 short Traditional Chinese sentences."""
+Act on it. Same rules as before. Answer in at most 3 short English sentences."""
 
 
 def claude_cmd() -> list[str]:
@@ -123,7 +123,7 @@ class Manager:
         """Commit the session's change, push its branch and open a draft PR (in the user's own fork)."""
         s = self.sessions[sid]
         if not self._git("status", "--porcelain", cwd=s.worktree):
-            s.latest = "沒有任何修改可以送出"
+            s.latest = "Nothing to submit"
             self.on_change(s)
             return s
         self._git("add", "-A", cwd=s.worktree)
@@ -138,7 +138,7 @@ class Manager:
         s.pr_url = out.stdout.strip().splitlines()[-1] if out.returncode == 0 and out.stdout.strip() else ""
         s.state = "shipped" if s.pr_url else "error"
         if not s.pr_url:
-            s.latest = f"開 PR 失敗：{out.stderr.strip()[:200]}"
+            s.latest = f"Opening the PR failed: {out.stderr.strip()[:200]}"
         metrics.record("ship", session=s.id, title=s.title, pr=s.pr_url, tests_passed=s.tests_passed,
                        turns=s.turns, seconds=round(time.monotonic() - s.started, 1))
         self.on_change(s)
@@ -166,11 +166,11 @@ class Manager:
             raw = out.stdout.strip().splitlines()
             data = json.loads(raw[-1]) if raw else {}
             s.claude_session = data.get("session_id") or s.claude_session
-            s.latest = (data.get("result") or out.stderr.strip()[-300:] or "（agent 沒有回覆）").strip()
+            s.latest = (data.get("result") or out.stderr.strip()[-300:] or "(no reply from the agent)").strip()
             s.turns += 1
             failed = out.returncode != 0 or data.get("is_error")
         except Exception as e:  # noqa: BLE001 - surface any failure on the board
-            s.latest, failed, data = f"agent 執行失敗：{e}", True, {}
+            s.latest, failed, data = f"Agent failed: {e}", True, {}
         if not failed and self.test_cmd:
             t = subprocess.run(self.test_cmd, shell=True, cwd=s.worktree, capture_output=True, text=True)
             s.tests_passed = t.returncode == 0

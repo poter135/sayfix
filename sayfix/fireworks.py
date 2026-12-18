@@ -122,10 +122,12 @@ class Transcript:
     segments: list = field(default_factory=list)
 
 
-def transcribe(path: str, *, language: str = "zh", model: str | None = None,
+def transcribe(path: str, *, language: str | None = None, model: str | None = None,
                prompt: str = "") -> Transcript:
     model = model or os.environ.get("SAYFIX_WHISPER_MODEL", "whisper-v3-turbo")
-    fields = {"model": model, "language": language, "response_format": "verbose_json"}
+    fields = {"model": model, "response_format": "verbose_json"}
+    if language:  # leave it out to let Whisper detect any language
+        fields["language"] = language
     if prompt:
         fields["prompt"] = prompt
     body, ctype = _multipart(fields, "file", path)
@@ -133,7 +135,7 @@ def transcribe(path: str, *, language: str = "zh", model: str | None = None,
     data = _post(f"{_audio_base()}/audio/transcriptions", body, ctype, timeout=600)
     return Transcript(
         text=(data.get("text") or "").strip(),
-        language=data.get("language", language),
+        language=data.get("language", language or ""),
         duration=float(data.get("duration") or 0),
         seconds=time.monotonic() - t0,
         segments=data.get("segments") or [],

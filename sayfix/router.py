@@ -17,7 +17,7 @@ from . import fireworks
 ROUTER_MODEL = os.environ.get("SAYFIX_ROUTER_MODEL", fireworks.DEFAULT_MODEL)
 
 SYSTEM = """You route a developer's spoken sentence to one of their running bug-fix sessions.
-Each session is one bug being fixed by a coding agent. The developer talks casually in Mandarin
+Each session is one bug being fixed by a coding agent. The developer talks casually, in any language,
 and never says session ids. Decide which session they mean from the content.
 
 Actions:
@@ -28,25 +28,25 @@ Actions:
 - "new": a bug that no running session covers.
 
 Return one JSON object: {"action": ..., "target": <session id, "all", or null for new>,
-"instruction": <what to tell that agent, rewritten clearly in Traditional Chinese, keep code names>,
+"instruction": <what to tell that agent, rewritten clearly in English, keep code names>,
 "title": <short bug title, only for new, else "">, "confidence": <0..1>}"""
 
 ACTIONS = {"followup", "ship", "drop", "status", "new"}
 
 STUDIO_SYSTEM = """You route a developer's spoken sentence to one of the small web projects shown on their screen.
-The screen is a grid of live previews. Each project has an id, a position (左上 top-left, 右上 top-right,
-左下 bottom-left, 右下 bottom-right) and a description. The developer talks casually in Mandarin and refers
+The screen is a grid of live previews. Each project has an id, a position (top-left 左上, top-right 右上,
+bottom-left 左下, bottom-right 右下) and a description. The developer talks casually, in any language, and refers
 to a project by position, by what it shows, or by what they want changed. Pick the one they mean.
 
-A sentence can be about several projects at once ("全部換成深色", "上面兩個字放大"): list every project it means.
+A sentence can be about several projects at once ("make everything dark", "全部換成深色"): list every project it means.
 
 Actions:
 - "followup": a change to make in those projects (also the default when they just describe a change).
-- "undo": they want the last change in those projects reverted ("退回去", "剛剛那個不要").
+- "undo": they want the last change in those projects reverted ("undo that", "退回去").
 - "status": they ask how things are going.
 
 Return one JSON object: {"action": ..., "targets": [<project ids>],
-"instruction": <the change, rewritten clearly in Traditional Chinese, keep any colors, numbers and words they said>,
+"instruction": <the change, rewritten clearly in English, keep any colors, numbers and words they said>,
 "title": "", "confidence": <0..1>}"""
 
 STUDIO_ACTIONS = {"followup", "undo", "status"}

@@ -17,8 +17,8 @@ import time
 from . import fireworks, metrics, router
 from .sessions import Manager
 
-STATE_ZH = {"starting": "啟動中", "working": "修改中", "ready": "可以送出", "needs_you": "在問你",
-            "shipped": "已開 PR", "dropped": "已放棄", "error": "出錯"}
+STATE_ZH = {"starting": "starting", "working": "working", "ready": "ready to ship", "needs_you": "asking you",
+            "shipped": "PR opened", "dropped": "dropped", "error": "error"}
 
 
 def record_until_enter(path: str) -> None:
@@ -49,32 +49,32 @@ class Hub:
     def _changed(self, s) -> None:
         if s.state in {"ready", "needs_you", "error", "shipped"}:
             extra = f" {s.pr_url}" if s.pr_url else ""
-            tests = "" if s.tests_passed is None else (" ✓測試通過" if s.tests_passed else " ✗測試失敗")
+            tests = "" if s.tests_passed is None else (" ✓ tests pass" if s.tests_passed else " ✗ tests fail")
             self.say(f"  [{s.id}] {STATE_ZH[s.state]}{tests}{extra}：{s.latest[:300]}")
 
     def board(self) -> str:
         rows = [f"  [{s['id']}] {STATE_ZH.get(s['state'], s['state'])} · {s['title']}" for s in self.mgr.board()]
-        return "\n".join(rows) or "  （目前沒有進行中的修正）"
+        return "\n".join(rows) or "  (no fixes running)"
 
     def handle(self, text: str, *, heard_ms: int | None = None) -> router.Route:
         r = router.route(text, self.mgr.board())
-        timing = f"聽寫 {heard_ms} ms · " if heard_ms is not None else ""
-        self.say(f"→ {timing}分派 {r.latency_ms} ms（{r.served_model}）：{r.action} "
+        timing = f"heard {heard_ms} ms · " if heard_ms is not None else ""
+        self.say(f"→ {timing}routed {r.latency_ms} ms ({r.served_model}): {r.action} "
                  f"{r.target or ''} {r.title}".rstrip())
         metrics.record("route", action=r.action, target=r.target, ms=r.latency_ms, heard_ms=heard_ms,
                        model=r.served_model, tokens=r.tokens, confidence=r.confidence, text=text)
         try:
             if r.action == "new":
                 s = self.mgr.new(r.title, r.instruction)
-                self.say(f"  [{s.id}] 新開：{s.title}")
+                self.say(f"  [{s.id}] new: {s.title}")
             elif r.action == "followup":
                 self.mgr.followup(r.target, r.instruction)
-                self.say(f"  [{r.target}] 已轉告：{r.instruction}")
+                self.say(f"  [{r.target}] passed on: {r.instruction}")
             elif r.action == "ship":
                 self.mgr.ship(r.target, self.pr_repo)
             elif r.action == "drop":
                 self.mgr.drop(r.target)
-                self.say(f"  [{r.target}] 已放棄")
+                self.say(f"  [{r.target}] dropped")
             else:
                 self.say(self.board())
         except Exception as e:  # noqa: BLE001
@@ -82,8 +82,8 @@ class Hub:
         return r
 
     def loop(self, text_mode: bool = False) -> None:
-        self.say("sayfix hub：按 Enter 開始說話，再按 Enter 結束。輸入 q 離開。" if not text_mode
-                 else "sayfix hub（打字模式）：每行一句話，q 離開。")
+        self.say("sayfix hub: press Enter to start talking, Enter again to stop. Type q to quit." if not text_mode
+                 else "sayfix hub (typing mode): one sentence per line, q to quit.")
         work = tempfile.mkdtemp(prefix="sayfix-hub-")
         n = 0
         while True:
@@ -99,12 +99,12 @@ class Hub:
                 continue
             n += 1
             path = os.path.join(work, f"u{n}.wav")
-            self.say("🎙 錄音中…（Enter 結束）")
+            self.say("🎙 Recording… (Enter to stop)")
             record_until_enter(path)
             t0 = time.monotonic()
-            tr = fireworks.transcribe(path, prompt="開發者在口述 bug 或給 coding agent 的指示。")
+            tr = fireworks.transcribe(path, prompt="A developer describing a bug or instructing a coding agent. 開發者在口述 bug 或給 coding agent 的指示。")
             heard = int((time.monotonic() - t0) * 1000)
-            self.say(f"「{tr.text}」")
+            self.say(f"“{tr.text}”")
             if tr.text:
                 self.handle(tr.text, heard_ms=heard)
         self.say(self.board())

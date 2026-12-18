@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>銷售圖表</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Sales chart</title>
 <style>
 body{font-family:system-ui,sans-serif;margin:0;padding:16px;background:#f6f7fb;color:#1d2433}
 h1{font-size:18px;margin:0 0 12px}
@@ -7,10 +7,10 @@ h1{font-size:18px;margin:0 0 12px}
 .bar span{position:absolute;top:-20px;width:100%;text-align:center;font-size:12px}
 .labels{display:flex;gap:10px;margin-top:6px}.labels div{flex:1;text-align:center;font-size:12px;color:#5b6478}
 </style>
-<h1>每月銷售</h1>
+<h1>Monthly sales</h1>
 <div class="bars" id="bars"></div><div class="labels" id="labels"></div>
 <script>
-const data={一月:42,二月:58,三月:35,四月:71,五月:64,六月:88};
+const data={Jan:42,Feb:58,Mar:35,Apr:71,May:64,Jun:88};
 const max=Math.max(...Object.values(data));
 for(const [m,v] of Object.entries(data)){
   const b=document.createElement('div');b.className='bar';b.style.height=(v/max*100)+'%';

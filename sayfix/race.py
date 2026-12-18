@@ -74,16 +74,16 @@ class Lane:
                     n = int((tile.git("rev-list", "--count", "HEAD").stdout or "1").strip())
                     if n > 1:
                         tile.git("reset", "-q", "--hard", "HEAD~1")
-                    msg = "已退回上一步"
+                    msg = "Reverted the last change"
                 else:
                     e = direct_edit(tile.dir, r.instruction, self.p.chat)
                     msg, model, ti, to = e.message, e.model, e.tokens_in, e.tokens_out
                     if tile.git("status", "--porcelain").stdout.strip():
                         tile.git("add", "-A"); tile.git("commit", "-qm", r.instruction[:72])
                     else:
-                        ok, msg = False, f"沒有改到檔案：{msg}"
+                        ok, msg = False, f"No file changed: {msg}"
             except Exception as ex:  # noqa: BLE001
-                ok, msg = False, f"改不動：{ex}"[:300]
+                ok, msg = False, f"Couldn't change it: {ex}"[:300]
             secs = round(time.monotonic() - ts, 2)
             with lock:
                 results.append({"tile": tile.id, "ok": ok, "seconds": secs, "tokens_in": ti, "tokens_out": to})
@@ -149,7 +149,7 @@ class Race:
         work = tempfile.mkdtemp(prefix="sayfix-say-")
         t0 = time.monotonic()
         flac = media.to_speech_audio(audio_path, work)
-        tr = fireworks.transcribe(flac, prompt="開發者在說要怎麼改畫面上的小網頁，例如顏色、文字、圖表。")
+        tr = fireworks.transcribe(flac, prompt="A developer saying how to change small web pages on screen: colors, text, charts. 開發者在說要怎麼改畫面上的小網頁。")
         ms = int((time.monotonic() - t0) * 1000)
         return self.say(tr.text, heard_ms=ms) if tr.text else {"round": None}
 
@@ -291,15 +291,15 @@ def make_handler(race: Race):
 
 def print_summary(s: dict) -> None:
     fw, cmp_ = s["lanes"].get("fw", {}), s["lanes"].get("cmp", {})
-    print(f"\n{s['compared']} 句比較完成")
+    print(f"\n{s['compared']} sentences compared")
     for t in (fw, cmp_):
         cost = f" · ${t['cost']:.4f}" if t.get("priced") else ""
         avg = f"{t['avg_ms']} ms" if t.get("avg_ms") is not None else "-"
-        print(f"  {t['label']}: 平均 {avg} · tokens {t['tokens_in']}+{t['tokens_out']}{cost} · 失敗 {t['errors']}")
+        print(f"  {t['label']}: avg {avg} · tokens {t['tokens_in']}+{t['tokens_out']}{cost} · failed {t['errors']}")
     if s.get("speedup"):
-        print(f"  Fireworks 快 {s['speedup']}×，共省 {s['saved_s']} 秒")
+        print(f"  Fireworks was {s['speedup']}× faster, {s['saved_s']} s saved in total")
     if s.get("cost_ratio"):
-        print(f"  成本：對照模型是 Fireworks 的 {s['cost_ratio']}×")
+        print(f"  Cost: the comparison model cost {s['cost_ratio']}× as much as Fireworks")
 
 
 def serve(config: str, port: int = 8787, workdir: str | None = None) -> None:
@@ -316,4 +316,4 @@ def serve(config: str, port: int = 8787, workdir: str | None = None) -> None:
     with open(".sayfix/race-summary.json", "w", encoding="utf-8") as fh:
         json.dump(s, fh, ensure_ascii=False, indent=2)
     print_summary(s)
-    print("  完整紀錄：.sayfix/race-summary.json")
+    print("  Full record: .sayfix/race-summary.json")

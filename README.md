@@ -1,6 +1,6 @@
 # sayfix
 
-**Talk to four projects at once.** Hold a key and say what you want changed: "左上那個圖表換成紫色", "名片的按鈕改成圓的", "剛剛那個退回去". sayfix hears you, decides in a fraction of a second which project you mean, and that project's coding agent makes the change. The preview reloads and flashes when it lands. You never switch windows.
+**Talk to four projects at once.** Hold a key and say what you want changed: "make the top-left chart purple", "round the button on the profile card", "undo that". Any language works (we demo in English and Mandarin). sayfix hears you, decides in a fraction of a second which project you mean, and that project's coding agent makes the change. The preview reloads and flashes when it lands. You never switch windows.
 
 Built for the Fireworks Ultra-fast Buildathon (Startup track, Fireworks Nexus Auto, open-weight models only).
 
@@ -11,25 +11,25 @@ Voice-to-code and "AI fixes it in a PR" already exist. They are slow, so you han
 ## How it works
 
 ```
- hold space, speak ──► Fireworks Whisper (speech → text)            聽寫  ~ms
+ hold space, speak ──► Fireworks Whisper (speech → text)            heard   ~ms
                          │
                          ▼
-                  Nexus Auto router: one short JSON call             分派  ~ms
+                  Nexus Auto router: one short JSON call             routed  ~ms
                   "which tile does this sentence mean?"
                          │
           ┌──────────────┼──────────────┬──────────────┐
           ▼              ▼              ▼              ▼
-      左上 chart     右上 profile    左下 weather    右下 todo
+   top-left chart  top-right profile bottom-left weather bottom-right todo
       coding agent   coding agent    coding agent    coding agent
       (Claude Code headless on Nexus Auto, one resumable session per tile)
           │
           ▼
-   files change → git commit (so "退回去" can undo) → preview reloads and flashes
+   files change → git commit (so "undo that" works) → preview reloads and flashes
 ```
 
 - Each tile is a tiny self-contained web page in its own folder and its own git history.
 - Tiles work in parallel. A sentence for a busy tile waits its turn; the others keep going.
-- "退回去" reverts that tile's last change.
+- "Undo that" reverts that tile's last change.
 - Every call is logged (stage, the model Nexus Auto actually served, tokens, milliseconds) to `.sayfix/metrics.jsonl`.
 
 ## Run it
@@ -59,8 +59,8 @@ What you type is saved to `.env` in this folder (readable only by you, listed in
 The screen splits in two: Fireworks Nexus on the left, the comparison model on the right, each with its own
 copy of the four tiles. Say one sentence and both sides start at the same instant, route it with their own
 model and edit every tile it means, in parallel, with the same prompts. Each side has a live stopwatch, tiles
-flash as they land, and the faster side gets a big "N×". A sentence can hit several tiles ("全部換成深色").
-"總結" shows the whole session: average time per sentence, routing and editing split, tokens, cost, and a bar
+flash as they land, and the faster side gets a big "N×". A sentence can hit several tiles ("make everything dark").
+"Summary" shows the whole session: average time per sentence, routing and editing split, tokens, cost, and a bar
 per sentence. Stopping the server (Ctrl-C) prints the same summary and saves `.sayfix/race-summary.json`.
 
 | Variable | What |

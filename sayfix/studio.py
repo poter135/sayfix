@@ -34,11 +34,11 @@ The developer said: {instruction}
 
 - Make exactly that change, nothing else. Keep the page working and self-contained (no network requests).
 - Edit files in this folder only. Do not run servers or git.
-- Reply with one short Traditional Chinese sentence saying what you changed."""
+- Reply with one short English sentence saying what you changed."""
 
 DIRECT_SYSTEM = """You edit one small self-contained HTML file. Apply exactly the requested change and nothing else.
 Keep it working with no network requests. Reply with the complete new file in one ```html code block,
-then one short Traditional Chinese sentence saying what you changed."""
+then one short English sentence saying what you changed."""
 
 
 class Tile:
@@ -104,7 +104,7 @@ class Studio:
         work = tempfile.mkdtemp(prefix="sayfix-say-")
         t0 = time.monotonic()
         flac = media.to_speech_audio(audio_path, work)
-        tr = fireworks.transcribe(flac, prompt="開發者在說要怎麼改畫面上的小網頁，例如顏色、文字、圖表。")
+        tr = fireworks.transcribe(flac, prompt="A developer saying how to change small web pages on screen: colors, text, charts. 開發者在說要怎麼改畫面上的小網頁。")
         ms = int((time.monotonic() - t0) * 1000)
         self.emit(type="heard", text=tr.text, ms=ms)
         return self.say(tr.text, heard_ms=ms) if tr.text else {"action": "none"}
@@ -140,11 +140,11 @@ class Studio:
         tile = self.tiles[tid]
         count = int((tile.git("rev-list", "--count", "HEAD").stdout or "1").strip())
         if count <= 1:
-            self.emit(type="done", tile=tid, ok=True, message="已經是最初的樣子了", seconds=0, reload=False)
+            self.emit(type="done", tile=tid, ok=True, message="Already at the original version", seconds=0, reload=False)
             return
         tile.git("reset", "-q", "--hard", "HEAD~1")
-        tile.latest = "已退回上一步"
-        self.emit(type="done", tile=tid, ok=True, message="已退回上一步", seconds=0, reload=True)
+        tile.latest = "Reverted the last change"
+        self.emit(type="done", tile=tid, ok=True, message="Reverted the last change", seconds=0, reload=True)
 
     # -- edit engines ----------------------------------------------------------
     def _turn(self, tile: Tile, instruction: str) -> None:
@@ -153,7 +153,7 @@ class Studio:
             msg, model = (self._direct if self.mode == "direct" else self._claude)(tile, instruction)
             ok = True
         except Exception as e:  # noqa: BLE001 - shown in the chat
-            msg, model, ok = f"改不動：{e}", "", False
+            msg, model, ok = f"Couldn't change it: {e}", "", False
         changed = bool(tile.git("status", "--porcelain").stdout.strip())
         if ok and changed:
             tile.git("add", "-A")
@@ -164,7 +164,7 @@ class Studio:
         with tile.lock:
             nxt = tile.queue.pop(0) if tile.queue else None
             tile.state = "working" if nxt else "idle"
-        self.emit(type="done", tile=tile.id, ok=ok and changed, message=msg if changed or not ok else f"沒有改到檔案：{msg}",
+        self.emit(type="done", tile=tile.id, ok=ok and changed, message=msg if changed or not ok else f"No file changed: {msg}",
                   seconds=secs, model=model, reload=changed)
         if nxt:
             self.emit(type="working", tile=tile.id, instruction=nxt)
@@ -185,7 +185,7 @@ class Studio:
             raise RuntimeError((data.get("result") or out.stderr or "agent failed").strip()[:200])
         tile.claude_session = data.get("session_id") or tile.claude_session
         models = sorted((data.get("modelUsage") or {}).keys())
-        return (data.get("result") or "改好了").strip(), ",".join(models)
+        return (data.get("result") or "Done").strip(), ",".join(models)
 
     def _direct(self, tile: Tile, instruction: str) -> tuple[str, str]:
         r = direct_edit(tile.dir, instruction, fireworks.chat)
@@ -207,11 +207,11 @@ def direct_edit(folder: str, instruction: str, chat) -> Edit:
                max_tokens=6000, temperature=0)
     m = re.search(r"```html\s*\n(.*?)```", res.text, re.S)
     if not m or "<" not in m.group(1):
-        raise RuntimeError("模型沒有回傳完整的 HTML")
+        raise RuntimeError("the model did not return a complete HTML file")
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(m.group(1).strip() + "\n")
     note = res.text[m.end():].strip().splitlines()
-    return Edit(note[0] if note else "改好了", res.served_model, res.prompt_tokens, res.completion_tokens)
+    return Edit(note[0] if note else "Done", res.served_model, res.prompt_tokens, res.completion_tokens)
 
 
 # -- HTTP ------------------------------------------------------------------------
