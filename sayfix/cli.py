@@ -143,6 +143,12 @@ def cmd_agent_report(a) -> int:
     return 0
 
 
+def cmd_hub(a) -> int:
+    from .hub import Hub
+    Hub(a.repo_dir, test_cmd=a.test_cmd or os.environ.get("SAYFIX_TEST_CMD", ""), pr_repo=a.pr_repo).loop(a.text)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="sayfix")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -158,5 +164,9 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("agent-report"); s.add_argument("file"); s.add_argument("--issue", type=int, required=True)
     s.add_argument("--tests-passed", default="unknown"); s.add_argument("--pr"); s.add_argument("--markdown", action="store_true")
     s.set_defaults(fn=cmd_agent_report)
+    s = sub.add_parser("hub", help="talk to several fix sessions at once")
+    s.add_argument("--repo-dir", default="."); s.add_argument("--test-cmd"); s.add_argument("--pr-repo")
+    s.add_argument("--text", action="store_true", help="type sentences instead of speaking")
+    s.set_defaults(fn=cmd_hub)
     a = p.parse_args(argv)
     return a.fn(a)
