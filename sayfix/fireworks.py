@@ -8,6 +8,7 @@ import json
 import mimetypes
 import os
 import time
+import urllib.error
 import urllib.request
 import uuid
 from dataclasses import dataclass, field
@@ -16,13 +17,35 @@ def _chat_base() -> str:
     return os.environ.get("FIREWORKS_BASE_URL", "https://api.fireworks.ai/inference/v1")
 
 
-def _audio_base() -> str:
-    return os.environ.get("FIREWORKS_AUDIO_URL", "https://audio-turbo.us-virginia-1.direct.fireworks.ai/v1")
+TURBO_AUDIO = ("https://audio-turbo.us-virginia-1.direct.fireworks.ai/v1", "whisper-v3-turbo")
+BACKUP_AUDIO = ("https://audio-prod.us-virginia-1.direct.fireworks.ai/v1", "whisper-v3")
+_audio_down_until = 0.0  # while the turbo endpoint is failing, go to the backup first
+
+
+def _audio_targets(model: str | None) -> list[tuple[str, str]]:
+    """Endpoints to try in order. An explicit FIREWORKS_AUDIO_URL / SAYFIX_WHISPER_MODEL wins."""
+    url = os.environ.get("FIREWORKS_AUDIO_URL")
+    model = model or os.environ.get("SAYFIX_WHISPER_MODEL")
+    if url:
+        return [(url, model or TURBO_AUDIO[1])]
+    if model and model not in (TURBO_AUDIO[1], BACKUP_AUDIO[1]):
+        return [(TURBO_AUDIO[0], model)]
+    if model == BACKUP_AUDIO[1]:
+        return [BACKUP_AUDIO, TURBO_AUDIO]
+    if time.monotonic() < _audio_down_until:
+        return [BACKUP_AUDIO, TURBO_AUDIO]
+    return [TURBO_AUDIO, BACKUP_AUDIO]
 DEFAULT_MODEL = os.environ.get("SAYFIX_MODEL", "auto")  # Nexus Auto
 
 
 class FireworksError(RuntimeError):
-    pass
+    def __init__(self, msg: str, status: int | None = None):
+        super().__init__(msg)
+        self.status = status  # HTTP status, or None for a network error
+
+    @property
+    def retryable(self) -> bool:
+        return self.status is None or self.status >= 500 or self.status == 429
 
 
 def _key() -> str:
@@ -49,7 +72,24 @@ def _post(url: str, body: bytes, content_type: str, timeout: int = 120) -> dict:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:  # pragma: no cover - message passthrough
         detail = e.read().decode("utf-8", "replace")[:500]
-        raise FireworksError(f"HTTP {e.code} from {url}: {detail}") from e
+        raise FireworksError(_friendly(e.code, url, detail), e.code) from e
+    except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+        raise FireworksError(f"could not reach {url}: {e}") from e
+
+
+NEXUS_HINT = ("Your Fireworks key isn't on Nexus yet, so Nexus Auto (model \"auto\") is refused. "
+              "Sign up at nexus.fireworks.ai, then put that account's fw_ key in .env as FIREWORKS_API_KEY "
+              "and restart sayfix.")
+
+
+def _friendly(code: int, url: str, detail: str) -> str:
+    """Turn the errors people actually hit into one plain sentence; keep the raw text otherwise."""
+    low = detail.lower()
+    if code == 403 and "nexus" in low:
+        return NEXUS_HINT
+    if code == 401:
+        return "Fireworks rejected the API key. Check FIREWORKS_API_KEY in .env and restart sayfix."
+    return f"HTTP {code} from {url}: {detail}"
 
 
 @dataclass
@@ -120,23 +160,41 @@ class Transcript:
     duration: float
     seconds: float
     segments: list = field(default_factory=list)
+    model: str = ""
 
 
 def transcribe(path: str, *, language: str | None = None, model: str | None = None,
                prompt: str = "") -> Transcript:
-    model = model or os.environ.get("SAYFIX_WHISPER_MODEL", "whisper-v3-turbo")
-    fields = {"model": model, "response_format": "verbose_json"}
-    if language:  # leave it out to let Whisper detect any language
-        fields["language"] = language
-    if prompt:
-        fields["prompt"] = prompt
-    body, ctype = _multipart(fields, "file", path)
+    """Whisper on Fireworks. If the turbo endpoint is down (5xx, 429 or no connection), fall back to
+    the standard whisper-v3 endpoint, and keep using it first for a few minutes."""
+    global _audio_down_until
     t0 = time.monotonic()
-    data = _post(f"{_audio_base()}/audio/transcriptions", body, ctype, timeout=600)
-    return Transcript(
-        text=(data.get("text") or "").strip(),
-        language=data.get("language", language or ""),
-        duration=float(data.get("duration") or 0),
-        seconds=time.monotonic() - t0,
-        segments=data.get("segments") or [],
-    )
+    errors = []
+    for base, mdl in _audio_targets(model):
+        fields = {"model": mdl, "response_format": "verbose_json"}
+        if language:  # leave it out to let Whisper detect any language
+            fields["language"] = language
+        if prompt:
+            fields["prompt"] = prompt
+        body, ctype = _multipart(fields, "file", path)
+        try:
+            data = _post(f"{base}/audio/transcriptions", body, ctype, timeout=600)
+        except FireworksError as e:
+            if not e.retryable:
+                raise
+            errors.append(str(e))
+            if base == TURBO_AUDIO[0]:
+                _audio_down_until = time.monotonic() + 300
+            continue
+        if base == TURBO_AUDIO[0]:
+            _audio_down_until = 0.0
+        return Transcript(
+            text=(data.get("text") or "").strip(),
+            language=data.get("language", language or ""),
+            duration=float(data.get("duration") or 0),
+            seconds=time.monotonic() - t0,
+            segments=data.get("segments") or [],
+            model=mdl,
+        )
+    raise FireworksError("speech-to-text failed on every Fireworks endpoint: " + " | ".join(errors),
+                         None)

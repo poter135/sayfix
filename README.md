@@ -46,6 +46,13 @@ What you type in the terminal is saved to `.env` in this folder (readable only b
 never committed), so the next run doesn't ask again. Real environment variables win over `.env`; delete the
 file to be asked again.
 
+The key must belong to a Fireworks **Nexus** account (sign up at nexus.fireworks.ai): Nexus Auto (model `auto`)
+refuses keys from a plain Fireworks platform account, and sayfix says so on screen.
+
+Speech goes to Whisper v3 Turbo on Fireworks. If that endpoint is down (5xx or no connection), sayfix switches to
+the standard Whisper v3 endpoint by itself and keeps using it for a few minutes. Set `FIREWORKS_AUDIO_URL` or
+`SAYFIX_WHISPER_MODEL` to pin one.
+
 Edit engines:
 
 - `--mode direct` (default): one Nexus Auto call returns the whole new file. Fastest, fine for tiny tiles.
