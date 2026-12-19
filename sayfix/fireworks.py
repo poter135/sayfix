@@ -78,8 +78,8 @@ def _post(url: str, body: bytes, content_type: str, timeout: int = 120) -> dict:
 
 
 NEXUS_HINT = ("Your Fireworks key isn't on Nexus yet, so Nexus Auto (model \"auto\") is refused. "
-              "Sign up at nexus.fireworks.ai, then put that account's fw_ key in .env as FIREWORKS_API_KEY "
-              "and restart sayfix.")
+              "Create a key on nexus.fireworks.ai (Settings > API Keys > Create API key), "
+              "then press Key at the top right and paste it.")
 
 
 def _friendly(code: int, url: str, detail: str) -> str:
@@ -88,7 +88,8 @@ def _friendly(code: int, url: str, detail: str) -> str:
     if code == 403 and "nexus" in low:
         return NEXUS_HINT
     if code == 401:
-        return "Fireworks rejected the API key. Check FIREWORKS_API_KEY in .env and restart sayfix."
+        return ("Fireworks rejected the API key. Press Key at the top right and paste a key from "
+                "nexus.fireworks.ai (Settings > API Keys).")
     return f"HTTP {code} from {url}: {detail}"
 
 

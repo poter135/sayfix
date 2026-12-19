@@ -15,7 +15,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse
 
-from . import dotenv
+from . import dotenv, fireworks
 from .providers import ProviderError, compare_provider, fireworks_provider
 from .studio import Studio
 
@@ -26,6 +26,27 @@ CTYPES = {"html": "text/html; charset=utf-8", "css": "text/css", "js": "text/jav
 COMPARE_HELP = ("Compare needs a second model. Add two lines to .env in the sayfix folder: "
                 "COMPARE_MODEL=<model id> and COMPARE_API_KEY=<key>, then press Compare again. "
                 "Or restart with: python3 -m sayfix studio --race (it asks for both).")
+
+
+KEY_RE = re.compile(r"^fw_[A-Za-z0-9_-]{8,300}$")
+
+
+def save_key(key: str) -> dict:
+    """Store a Fireworks key typed into the page: .env (mode 600) and this process. Never echoes the key back.
+
+    Returns {"ok": bool, "error"|"warning": str}. A quick Nexus Auto call checks the key so a wrong or
+    non-Nexus key shows up right away; the key is kept either way, so the user can see the reason and fix it.
+    """
+    key = (key or "").strip()
+    if not KEY_RE.match(key):
+        return {"ok": False, "error": "That doesn't look like a Fireworks key. It starts with fw_ and has no spaces."}
+    dotenv.save("FIREWORKS_API_KEY", key)
+    os.environ["FIREWORKS_API_KEY"] = key
+    try:
+        fireworks.chat([{"role": "user", "content": "Reply with OK."}], max_tokens=1, temperature=0)
+    except fireworks.FireworksError as e:
+        return {"ok": True, "warning": str(e)[:300]}
+    return {"ok": True}
 
 
 class App:
@@ -132,6 +153,8 @@ def make_handler(app: App):
                 return self._stream(app.studio)
             if path == "/api/compare":
                 return self._json(app.compare_status())
+            if path == "/api/key":
+                return self._json({"set": bool(os.environ.get("FIREWORKS_API_KEY", "").strip())})
             if path == "/api/race/events" and app.race:
                 return self._stream(app.race)
             if path == "/api/race/summary" and app.race:
@@ -145,10 +168,29 @@ def make_handler(app: App):
                     return
             self._send(404, b"not found", "text/plain")
 
+        def _same_origin(self) -> bool:
+            """Only this page may post: blocks other websites from driving the local server from a browser."""
+            origin = self.headers.get("Origin")
+            if not origin:
+                return True  # curl, tests, same-origin requests from older browsers
+            port = self.server.server_address[1]
+            return origin in (f"http://localhost:{port}", f"http://127.0.0.1:{port}")
+
         def do_POST(self):
             path = urlparse(self.path).path
             body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            if not self._same_origin():
+                return self._json({"error": "forbidden"}, 403)
             target = app.studio
+            if path == "/api/key":
+                if "application/json" not in (self.headers.get("Content-Type") or ""):
+                    return self._json({"ok": False, "error": "send JSON"}, 415)
+                try:
+                    key = json.loads(body or b"{}").get("key", "")
+                except (ValueError, AttributeError):
+                    key = ""
+                r = save_key(key)
+                return self._json(r, 200 if r["ok"] else 400)
             try:
                 if path == "/api/compare":
                     try:

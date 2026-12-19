@@ -36,18 +36,20 @@ Voice-to-code and "AI fixes it in a PR" already exist. They are slow, so you han
 
 ```sh
 git clone https://github.com/poter135/sayfix && cd sayfix
-python3 -m sayfix studio              # asks for your Fireworks key once, then open http://localhost:8787
+python3 -m sayfix studio              # then open http://localhost:8787 and paste your Fireworks key there
 ```
 
 Hold the button (or the space bar), speak, let go. You can also type. Nothing to install beyond Python 3.10+;
 voice needs ffmpeg.
 
-What you type in the terminal is saved to `.env` in this folder (readable only by you, listed in `.gitignore`,
-never committed), so the next run doesn't ask again. Real environment variables win over `.env`; delete the
-file to be asked again.
+The first time, the page asks for your Fireworks key (press **Key** at the top right to change it later). It is
+saved to `.env` in this folder (readable only by you, listed in `.gitignore`, never committed), so the next run
+doesn't ask again. Real environment variables win over `.env`. The server listens on 127.0.0.1 only and accepts
+the key only from its own page.
 
-The key must belong to a Fireworks **Nexus** account (sign up at nexus.fireworks.ai): Nexus Auto (model `auto`)
-refuses keys from a plain Fireworks platform account, and sayfix says so on screen.
+The key must belong to a Fireworks **Nexus** account: on nexus.fireworks.ai open Settings > API Keys and press
+Create API key. Nexus Auto (model `auto`) refuses keys from a plain Fireworks platform account, and sayfix says so
+on screen.
 
 Speech goes to Whisper v3 Turbo on Fireworks. If that endpoint is down (5xx or no connection), sayfix switches to
 the standard Whisper v3 endpoint by itself and keeps using it for a few minutes. Set `FIREWORKS_AUDIO_URL` or

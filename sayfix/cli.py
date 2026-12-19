@@ -163,7 +163,8 @@ def _ask_env(name: str, question: str, secret: bool) -> None:
 
 
 def cmd_studio(a) -> int:
-    _ask_env("FIREWORKS_API_KEY", "Fireworks API key: ", True)
+    if not os.environ.get("FIREWORKS_API_KEY", "").strip():
+        print("No Fireworks key yet: the page will ask for it. It is saved to .env (readable only by you).")
     if a.race:
         _ask_env("COMPARE_MODEL", "Comparison model id (COMPARE_MODEL): ", False)
         if not (os.environ.get("COMPARE_API_KEY") or os.environ.get("ANTHROPIC_API_KEY")
